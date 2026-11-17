@@ -95,6 +95,14 @@ class Nvml:
         self.lib.nvmlDeviceGetPowerUsage.restype = c_int
         self.lib.nvmlDeviceGetUtilizationRates.argtypes = [c_void_p, POINTER(UtilizationRates)]
         self.lib.nvmlDeviceGetUtilizationRates.restype = c_int
+        self.lib.nvmlDeviceGetTotalEnergyConsumption.argtypes = [c_void_p, POINTER(ctypes.c_ulonglong)]
+        self.lib.nvmlDeviceGetTotalEnergyConsumption.restype = c_int
+        self.lib.nvmlDeviceSetPowerManagementLimit.argtypes = [c_void_p, c_uint]
+        self.lib.nvmlDeviceSetPowerManagementLimit.restype = c_int
+        self.lib.nvmlDeviceGetPowerManagementDefaultLimit.argtypes = [c_void_p, POINTER(c_uint)]
+        self.lib.nvmlDeviceGetPowerManagementDefaultLimit.restype = c_int
+        self.lib.nvmlDeviceGetPowerManagementLimitConstraints.argtypes = [c_void_p, POINTER(c_uint), POINTER(c_uint)]
+        self.lib.nvmlDeviceGetPowerManagementLimitConstraints.restype = c_int
         self._check(self.lib.nvmlInit_v2(), "nvmlInit_v2")
 
     def close(self) -> None:
@@ -193,6 +201,37 @@ class Nvml:
             "nvmlDeviceGetPowerUsage",
         )
         return milliwatts.value / 1000.0
+
+    def total_energy_mj(self, index: int) -> int:
+        """Energy since driver load, in millijoules (Volta and newer)."""
+        value = ctypes.c_ulonglong()
+        self._check(
+            self.lib.nvmlDeviceGetTotalEnergyConsumption(self._handle(index), byref(value)),
+            "nvmlDeviceGetTotalEnergyConsumption",
+        )
+        return int(value.value)
+
+    def default_power_limit_mw(self, index: int) -> int:
+        value = c_uint()
+        self._check(
+            self.lib.nvmlDeviceGetPowerManagementDefaultLimit(self._handle(index), byref(value)),
+            "nvmlDeviceGetPowerManagementDefaultLimit",
+        )
+        return int(value.value)
+
+    def power_limit_range_mw(self, index: int) -> tuple[int, int]:
+        low, high = c_uint(), c_uint()
+        self._check(
+            self.lib.nvmlDeviceGetPowerManagementLimitConstraints(self._handle(index), byref(low), byref(high)),
+            "nvmlDeviceGetPowerManagementLimitConstraints",
+        )
+        return int(low.value), int(high.value)
+
+    def set_power_limit_mw(self, index: int, milliwatts: int) -> None:
+        self._check(
+            self.lib.nvmlDeviceSetPowerManagementLimit(self._handle(index), int(milliwatts)),
+            "nvmlDeviceSetPowerManagementLimit",
+        )
 
     def current_sm_mhz(self, index: int) -> int:
         return self._current_clock(self._handle(index), NVML_CLOCK_SM)

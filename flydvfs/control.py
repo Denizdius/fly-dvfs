@@ -17,6 +17,7 @@ from flydvfs.mapping import LevelHold, position_to_sm_mhz
 from flydvfs.nvml import Nvml, NvmlError
 from flydvfs.plot import plot_run, write_trace
 from flydvfs.validate import SampleValidator
+from flydvfs.adaptive import ProbeConfig, ProbeController
 
 TRACE_INTERVAL_S = 0.1
 FAILSAFE_S = 3.0
@@ -98,6 +99,9 @@ class _Samples:
         flags = fcntl.fcntl(self._fd, fcntl.F_GETFL)
         fcntl.fcntl(self._fd, fcntl.F_SETFL, flags & ~os.O_NONBLOCK)
         self._latest: dict | None = None
+        self._acc_bytes = 0.0
+        self._acc_s = 0.0
+        self._acc_n = 0
         self._seq = 0
         self._last_valid_at: float | None = None
         self._lock = threading.Lock()
@@ -173,6 +177,12 @@ class _Samples:
         self.valid += 1
         with self._lock:
             self._latest = payload
+            try:
+                self._acc_bytes += float(payload["dram_bytes"])
+                self._acc_s += (float(payload["end_ns"]) - float(payload["start_ns"])) * 1e-9
+                self._acc_n += 1
+            except (KeyError, TypeError, ValueError):
+                pass
             self._seq += 1
             self._last_valid_at = time.perf_counter()
 
@@ -185,6 +195,15 @@ class _Samples:
     def latest(self) -> tuple[dict | None, int]:
         with self._lock:
             return (dict(self._latest) if self._latest is not None else None, self._seq)
+
+    def drain(self) -> tuple[float, float, int]:
+        """DRAM bytes, covered GPU seconds and valid windows since the last drain."""
+        with self._lock:
+            out = (self._acc_bytes, self._acc_s, self._acc_n)
+            self._acc_bytes = 0.0
+            self._acc_s = 0.0
+            self._acc_n = 0
+            return out
 
     def last_valid_at(self) -> float | None:
         with self._lock:
@@ -224,6 +243,7 @@ class _Trace:
         self._util_failed = False
         self._stop = threading.Event()
         self._rows: list[tuple[float, float, int, int, int]] = []
+        self.busy: list[tuple[float, int]] = []  # (t, sm MHz) while util >= 60 %
         self._t0 = time.perf_counter()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -254,7 +274,19 @@ class _Trace:
             print(f"[flydvfs] trace sample failed: {exc}", flush=True)
             return
         self._util.set(util)
+        if util is not None and util >= 60:
+            self.busy.append((time.perf_counter() - self._t0, sm))
         self._rows.append((time.perf_counter() - self._t0, power, sm, mem, self._cap.cap_mhz()))
+
+    def now(self) -> float:
+        return time.perf_counter() - self._t0
+
+    def sustained_mhz(self, since: float, min_samples: int = 10) -> int | None:
+        """Median SM clock over busy samples newer than `since` (trace seconds)."""
+        clocks = sorted(mhz for t, mhz in list(self.busy) if t >= since)
+        if len(clocks) < min_samples:
+            return None
+        return clocks[len(clocks) // 2]
 
     def _run(self) -> None:
         next_tick = time.perf_counter() + TRACE_INTERVAL_S
@@ -274,6 +306,142 @@ def _describe(fraction: float | None, sm: float | None, dram: float | None, mhz:
     if mhz is None:
         return f"fraction {fraction:.2f}  sm {sm:.2f}  dram {dram:.2f}  -> unlock"
     return f"fraction {fraction:.2f}  sm {sm:.2f}  dram {dram:.2f}  -> cap {mhz} MHz"
+
+
+def _snap(mhz: int, device) -> int:
+    allowed = [c for c in (device.supported_sm_mhz or []) if device.sm_min_mhz <= c <= device.sm_max_mhz]
+    mhz = max(device.sm_min_mhz, min(device.sm_max_mhz, int(round(mhz))))
+    if not allowed:
+        return mhz
+    return min(allowed, key=lambda c: (abs(c - mhz), c))
+
+
+# bece6f9 span position -> fraction of the sustained clock (FLYDVFS_REL_MAP "0.90:0.95,...")
+def _rel_map() -> dict[float, float]:
+    raw = os.environ.get("FLYDVFS_REL_MAP", "0.90:0.95,0.75:0.90,0.50:0.85,0.30:0.80")
+    out = {}
+    for item in raw.split(","):
+        a, b = item.split(":")
+        out[float(a)] = float(b)
+    return out
+
+
+def _relative_target(position: float | None, sustained: int, device) -> int | None:
+    if position is None:
+        return None
+    frac = _rel_map().get(position, position)
+    return _snap(frac * sustained, device)
+
+
+class _Actuator:
+    """Applies a level (fraction) as an SM cap of the sustained clock or a power limit."""
+
+    def __init__(self, nvml: Nvml, lock: threading.Lock, gpu: int, device, cap: "_Cap", kind: str) -> None:
+        self.nvml, self.lock, self.gpu, self.device, self.cap, self.kind = nvml, lock, gpu, device, cap, kind
+        self.sustained: int = device.sm_max_mhz
+        self.pl_default = nvml.default_power_limit_mw(gpu) if kind in ("pl", "both") else 0
+        self.pl_min = nvml.power_limit_range_mw(gpu)[0] if kind in ("pl", "both") else 0
+        self.current: float | None = None
+
+    def describe(self, frac: float) -> str:
+        if frac >= 1.0:
+            return "unlocked"
+        parts = []
+        if self.kind in ("sm", "both"):
+            parts.append(f"sm<={_snap(frac * self.sustained, self.device)}")
+        if self.kind in ("pl", "both"):
+            parts.append(f"pl={max(self.pl_min, int(frac * self.pl_default)) // 1000}W")
+        return " ".join(parts)
+
+    def apply(self, frac: float) -> None:
+        if frac == self.current:
+            return
+        with self.lock:
+            if self.kind in ("sm", "both"):
+                if frac >= 1.0:
+                    self.nvml.unlock_sm_clock(self.gpu)
+                    self.cap.set_lock(None)
+                else:
+                    mhz = _snap(frac * self.sustained, self.device)
+                    self.nvml.lock_sm_clock(self.gpu, mhz)
+                    self.cap.set_lock(mhz)
+            if self.kind in ("pl", "both"):
+                mw = self.pl_default if frac >= 1.0 else max(self.pl_min, int(frac * self.pl_default))
+                self.nvml.set_power_limit_mw(self.gpu, mw)
+        self.current = frac
+
+
+def _probe_loop(process, nvml, nvml_lock, gpu, device, samples, trace, cap, delay_s, window_s, output_dir) -> int:
+    """Measure-and-adapt loop. Returns the number of fail-safe unlocks."""
+    cfg = ProbeConfig.from_env()
+    kind = os.environ.get("FLYDVFS_ACTUATOR", "sm")
+    settle_s = float(os.environ.get("FLYDVFS_SETTLE_S", "0.3"))
+    act = _Actuator(nvml, nvml_lock, gpu, device, cap, kind)
+    ctl = ProbeController(cfg)
+    print(f"[flydvfs] probe actuator {kind} budget {cfg.budget} levels {cfg.levels} ref_every {cfg.ref_every}", flush=True)
+    log = (output_dir / "decisions.csv").open("w")
+    log.write("t,applied_frac,next_frac,rate_gbs,power_w,windows,sustained_mhz,setting,reason\n")
+    end = time.perf_counter() + delay_s
+    while process.poll() is None and time.perf_counter() < end:
+        time.sleep(0.1)
+    failsafe = 0
+    applied = 0
+    act.apply(1.0)
+    samples.drain()
+    have_sustained = False
+    while process.poll() is None:
+        with nvml_lock:
+            e0 = nvml.total_energy_mj(gpu)
+        t0 = time.perf_counter()
+        tt0 = trace.now()
+        time.sleep(window_s)
+        with nvml_lock:
+            e1 = nvml.total_energy_mj(gpu)
+        t1 = time.perf_counter()
+        dram, covered, n = samples.drain()
+        power = (e1 - e0) / 1000.0 / max(1e-6, t1 - t0)
+        last_valid = samples.last_valid_at()
+        if applied != 0 and (last_valid is None or t1 - last_valid >= FAILSAFE_S):
+            act.apply(1.0)
+            applied = 0
+            ctl.level = 0
+            failsafe += 1
+            print("[flydvfs] no valid window for 3 s, unlocked", flush=True)
+            continue
+        if n == 0 or covered < 0.4 * window_s:
+            log.write(f"{trace.now():.2f},{ctl.cfg.levels[applied]},,,{power:.1f},{n},{act.sustained},{act.describe(ctl.cfg.levels[applied])},no samples\n")
+            continue
+        rate = dram / covered
+        if applied == 0:
+            s = trace.sustained_mhz(tt0, min_samples=3)
+            if s:
+                if not have_sustained:
+                    act.sustained = s
+                    have_sustained = True
+                else:
+                    act.sustained = int(round(0.8 * act.sustained + 0.2 * s))
+            if not have_sustained:
+                log.write(f"{trace.now():.2f},1.0,1.0,{rate / 1e9:.1f},{power:.1f},{n},,unlocked,measuring sustained\n")
+                continue
+        nxt = ctl.observe(t1, applied, rate, power)
+        frac = ctl.cfg.levels[nxt]
+        log.write(
+            f"{trace.now():.2f},{ctl.cfg.levels[applied]},{frac},{rate / 1e9:.1f},{power:.1f},{n},{act.sustained},"
+            f"{act.describe(frac)},{ctl.last_reason}\n"
+        )
+        log.flush()
+        if nxt != applied:
+            try:
+                act.apply(frac)
+            except NvmlError as exc:
+                print(f"[flydvfs] actuation failed: {exc}", flush=True)
+                continue
+            applied = nxt
+            if settle_s > 0:
+                time.sleep(settle_s)
+            samples.drain()
+    log.close()
+    return failsafe
 
 
 def run_application(
@@ -326,10 +494,17 @@ def run_application(
         seen = 0
         failsafe_unlocks = 0
         hold_until = time.perf_counter() + delay_s
+        policy = os.environ.get("FLYDVFS_POLICY", "fraction")
+        sustained: int | None = None
+        print(f"[flydvfs] policy {policy}", flush=True)
         trace.start()
         try:
             process = subprocess.Popen(command, env=env)
-            while process.poll() is None:
+            if policy == "probe":
+                failsafe_unlocks = _probe_loop(
+                    process, nvml, nvml_lock, gpu, device, samples, trace, cap, delay_s, cap_window_s, output_dir,
+                )
+            while policy != "probe" and process.poll() is None:
                 if locked is not None:
                     last_valid = samples.last_valid_at()
                     stale = last_valid is None or time.perf_counter() - last_valid >= FAILSAFE_S
@@ -372,12 +547,18 @@ def run_application(
                     hold_until = time.perf_counter() + cap_window_s
                     continue
                 position = level_hold.update(fraction)
-                target = position_to_sm_mhz(
-                    position,
-                    device.sm_min_mhz,
-                    device.sm_max_mhz,
-                    device.supported_sm_mhz or None,
-                )
+                if policy == "relative":
+                    if sustained is None:
+                        sustained = trace.sustained_mhz(max(0.0, trace.now() - 15.0)) or device.sm_max_mhz
+                        print(f"[flydvfs] sustained clock {sustained} MHz", flush=True)
+                    target = _relative_target(position, sustained, device)
+                else:
+                    target = position_to_sm_mhz(
+                        position,
+                        device.sm_min_mhz,
+                        device.sm_max_mhz,
+                        device.supported_sm_mhz or None,
+                    )
                 print("[flydvfs] " + _describe(fraction, sm, dram, target))
                 if target != locked:
                     with nvml_lock:
@@ -403,6 +584,8 @@ def run_application(
             try:
                 with nvml_lock:
                     nvml.unlock_sm_clock(gpu)
+                    if os.environ.get("FLYDVFS_ACTUATOR", "sm") in ("pl", "both"):
+                        nvml.set_power_limit_mw(gpu, nvml.default_power_limit_mw(gpu))
             except NvmlError as exc:
                 print(f"[flydvfs] unlock failed: {exc}")
             if process is not None and process.poll() is None:
