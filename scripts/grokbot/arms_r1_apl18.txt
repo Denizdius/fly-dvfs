@@ -1,0 +1,6 @@
+baseline baseline -
+m3 flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0 /code/snap_r1_apl18 --delay 40 --cap-window 1
+m_active flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0,FLYDVFS_METRICS=sm__cycles_active.sum /code/snap_r1_apl18 --delay 40 --cap-window 1
+m_elapsed flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0,FLYDVFS_METRICS=sm__cycles_elapsed.sum /code/snap_r1_apl18 --delay 40 --cap-window 1
+m_dram flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0,FLYDVFS_METRICS=dram__bytes.sum /code/snap_r1_apl18 --delay 40 --cap-window 1
+m_cand flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0,FLYDVFS_METRICS=sm__cycles_active.avg+sm__cycles_elapsed.avg+gr__cycles_active.sum+gr__cycles_elapsed.max+gpc__cycles_elapsed.avg.per_second+dram__bytes.sum+dram__throughput.avg.pct_of_peak_sustained_elapsed /code/snap_r1_apl18 --delay 40 --cap-window 1

@@ -57,6 +57,35 @@ const char* kMetricNames[] = {
     "dram__bytes.sum",
 };
 
+// grokbot: FLYDVFS_METRICS="a+b+c" overrides the metric list ('+' separated because the
+// campaign arm syntax splits env on commas). Values of the three default names are still
+// mapped into the controller's fields; FLYDVFS_RAW_PATH appends every window's raw values.
+std::vector<std::string> g_metric_strs;
+std::vector<const char*> g_metric_names;
+FILE* g_raw = nullptr;
+void load_metrics() {
+    if (!g_metric_names.empty()) return;
+    const char* env = std::getenv("FLYDVFS_METRICS");
+    if (env != nullptr && *env != '\0') {
+        std::string all(env), cur;
+        for (char ch : all) {
+            if (ch == '+') { if (!cur.empty()) g_metric_strs.push_back(cur); cur.clear(); }
+            else cur += ch;
+        }
+        if (!cur.empty()) g_metric_strs.push_back(cur);
+    }
+    if (g_metric_strs.empty()) {
+        for (const char* n : kMetricNames) g_metric_strs.push_back(n);
+    }
+    for (auto& m : g_metric_strs) g_metric_names.push_back(m.c_str());
+    if (const char* rp = std::getenv("FLYDVFS_RAW_PATH")) {
+        if (*rp != '\0') g_raw = std::fopen(rp, "a");
+    }
+    std::cerr << "[flydvfs] metrics:";
+    for (auto& m : g_metric_strs) std::cerr << " " << m;
+    std::cerr << (g_raw ? " (raw dump on)" : "") << std::endl;
+}
+
 const int kEmptyRestartLimit = 5;
 
 // grokbot phase detector (FLYDVFS_PHASE=1): no PM sampling. The launch callback
@@ -322,8 +351,8 @@ void init_counter_image() {
     // session's image makes CounterDataImageInitialize return INVALID_OPERATION.
     CUpti_PmSampling_GetCounterDataSize_Params data_size{CUpti_PmSampling_GetCounterDataSize_Params_STRUCT_SIZE};
     data_size.pPmSamplingObject = g_sampler;
-    data_size.numMetrics = 3;
-    data_size.pMetricNames = kMetricNames;
+    data_size.numMetrics = g_metric_names.size();
+    data_size.pMetricNames = g_metric_names.data();
     data_size.maxSamples = 128;
     check(cuptiPmSamplingGetCounterDataSize(&data_size), "cuptiPmSamplingGetCounterDataSize");
     g_counter_image.assign(data_size.counterDataSize, 0);
@@ -434,7 +463,7 @@ void emit_sample(const Metrics& sample) {
 }
 
 void emit_completed(size_t count) {
-    const char* names[] = {kMetricNames[0], kMetricNames[1], kMetricNames[2]};
+    const size_t nm = g_metric_names.size();
     for (size_t index = 0; index < count; ++index) {
         CUpti_PmSampling_CounterData_GetSampleInfo_Params sample_info{CUpti_PmSampling_CounterData_GetSampleInfo_Params_STRUCT_SIZE};
         sample_info.pPmSamplingObject = g_sampler;
@@ -443,29 +472,39 @@ void emit_completed(size_t count) {
         sample_info.sampleIndex = index;
         check(cuptiPmSamplingCounterDataGetSampleInfo(&sample_info), "cuptiPmSamplingCounterDataGetSampleInfo");
 
-        double values[3] = {};
+        std::vector<double> values(nm, 0.0);
         CUpti_Profiler_Host_EvaluateToGpuValues_Params evaluate{CUpti_Profiler_Host_EvaluateToGpuValues_Params_STRUCT_SIZE};
         evaluate.pHostObject = g_host;
         evaluate.pCounterDataImage = g_counter_image.data();
         evaluate.counterDataImageSize = g_counter_image.size();
-        evaluate.ppMetricNames = names;
-        evaluate.numMetrics = 3;
+        evaluate.ppMetricNames = g_metric_names.data();
+        evaluate.numMetrics = nm;
         evaluate.rangeIndex = index;
-        evaluate.pMetricValues = values;
+        evaluate.pMetricValues = values.data();
         check(cuptiProfilerHostEvaluateToGpuValues(&evaluate), "cuptiProfilerHostEvaluateToGpuValues");
 
         Metrics sample;
-        sample.sm_active = values[0];
-        sample.sm_elapsed = values[1];
-        sample.dram_bytes = values[2];
+        for (size_t k = 0; k < nm; ++k) {
+            if (g_metric_strs[k] == kMetricNames[0]) sample.sm_active = values[k];
+            else if (g_metric_strs[k] == kMetricNames[1]) sample.sm_elapsed = values[k];
+            else if (g_metric_strs[k] == kMetricNames[2]) sample.dram_bytes = values[k];
+        }
         sample.start_ns = sample_info.startTimestamp;
         sample.end_ns = sample_info.endTimestamp;
+        if (g_raw != nullptr) {
+            std::fprintf(g_raw, "{\"t0\":%llu,\"t1\":%llu,\"first\":%d",
+                static_cast<unsigned long long>(sample.start_ns), static_cast<unsigned long long>(sample.end_ns), g_drop_first ? 1 : 0);
+            for (size_t k = 0; k < nm; ++k) std::fprintf(g_raw, ",\"%s\":%.17g", g_metric_strs[k].c_str(), values[k]);
+            std::fprintf(g_raw, "}\n");
+            std::fflush(g_raw);
+        }
         emit_sample(sample);
     }
 }
 
 bool setup_sampling(int device) {
     g_device = device;
+    load_metrics();
     load_limits();
     CUdevice cu_device;
     if (cuDeviceGet(&cu_device, device) != CUDA_SUCCESS) {
@@ -505,8 +544,8 @@ bool setup_sampling(int device) {
 
     CUpti_Profiler_Host_ConfigAddMetrics_Params add{CUpti_Profiler_Host_ConfigAddMetrics_Params_STRUCT_SIZE};
     add.pHostObject = g_host;
-    add.ppMetricNames = kMetricNames;
-    add.numMetrics = 3;
+    add.ppMetricNames = g_metric_names.data();
+    add.numMetrics = g_metric_names.size();
     check(cuptiProfilerHostConfigAddMetrics(&add), "cuptiProfilerHostConfigAddMetrics");
 
     CUpti_Profiler_Host_GetConfigImageSize_Params config_size{CUpti_Profiler_Host_GetConfigImageSize_Params_STRUCT_SIZE};

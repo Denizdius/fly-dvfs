@@ -1,0 +1,6 @@
+chip GB202 base_metrics 1641 max_hw_metrics_per_pass 260
+single_pass_sets_query ok
+sm__cycles_active.sum+sm__cycles_elapsed.sum+dram__bytes.sum	add=OK	passes=1	unit=gpc_cycle	hw=sm	desc=# of cycles with at least one warp in flight
+sm__cycles_active.avg+sm__cycles_elapsed.avg+gr__cycles_active.sum+gr__cycles_elapsed.max+gpc__cycles_elapsed.avg.per_second+dram__bytes.sum+dram__throughput.avg.pct_of_peak_sustained_elapsed	add=OK	passes=1	unit=gpc_cycle	hw=sm	desc=# of cycles with at least one warp in flight
+dramc__read_throughput.avg.pct_of_peak_sustained_elapsed	add=CUPTI_ERROR_INVALID_PARAMETER	passes=0	unit=-	hw=-	desc=CUPTI_ERROR_INVALID_METRIC_NAME
+dramc__write_throughput.avg.pct_of_peak_sustained_elapsed	add=CUPTI_ERROR_INVALID_PARAMETER	passes=0	unit=-	hw=-	desc=CUPTI_ERROR_INVALID_METRIC_NAME

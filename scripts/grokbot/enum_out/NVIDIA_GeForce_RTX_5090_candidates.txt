@@ -1,0 +1,31 @@
+chip GB202 base_metrics 1641 max_hw_metrics_per_pass 260
+single_pass_sets_query ok
+sm__cycles_active.sum	add=OK	passes=1	unit=gpc_cycle	hw=sm	desc=# of cycles with at least one warp in flight
+sm__cycles_active.avg	add=OK	passes=1	unit=gpc_cycle	hw=sm	desc=# of cycles with at least one warp in flight
+sm__cycles_active.max	add=OK	passes=1	unit=gpc_cycle	hw=sm	desc=# of cycles with at least one warp in flight
+sm__cycles_elapsed.sum	add=OK	passes=1	unit=gpc_cycle	hw=sm	desc=# of cycles elapsed on SM
+sm__cycles_elapsed.avg	add=OK	passes=1	unit=gpc_cycle	hw=sm	desc=# of cycles elapsed on SM
+sm__cycles_elapsed.max	add=OK	passes=1	unit=gpc_cycle	hw=sm	desc=# of cycles elapsed on SM
+gpc__cycles_elapsed.max	add=OK	passes=1	unit=gpc_cycle	hw=gpc	desc=# of cycles elapsed on GPC
+gpc__cycles_elapsed.avg.per_second	add=OK	passes=1	unit=gpc_cycle	hw=gpc	desc=# of cycles elapsed on GPC
+sys__cycles_elapsed.avg.per_second	add=OK	passes=1	unit=sys_cycle	hw=sys	desc=# of cycles elapsed on SYS
+gr__cycles_active.sum	add=OK	passes=1	unit=sys_cycle	hw=gr	desc=# of cycles where GR was active
+gr__cycles_active.avg	add=OK	passes=1	unit=sys_cycle	hw=gr	desc=# of cycles where GR was active
+gr__cycles_elapsed.max	add=OK	passes=1	unit=sys_cycle	hw=gr	desc=# of cycles elapsed on GR
+sm__cycles_active.avg.pct_of_peak_sustained_elapsed	add=OK	passes=1	unit=gpc_cycle	hw=sm	desc=# of cycles with at least one warp in flight
+gr__cycles_active.sum.pct_of_peak_sustained_elapsed	add=OK	passes=1	unit=sys_cycle	hw=gr	desc=# of cycles where GR was active
+smsp__cycles_active.avg	add=OK	passes=1	unit=gpc_cycle	hw=smsp	desc=# of cycles with at least one warp in flight
+tpc__cycles_active.avg	add=OK	passes=1	unit=gpc_cycle	hw=tpc	desc=# of cycles where TPC was active
+sm__throughput.avg.pct_of_peak_sustained_elapsed	add=OK	passes=18	unit=percent	hw=sm	desc=SM throughput assuming ideal load balancing across SMSPs
+sm__inst_executed_realtime.avg.per_cycle_active	add=OK	passes=1	unit=instruction	hw=sm	desc=# of warp instructions executed
+sm__pipe_tensor_cycles_active_realtime.avg.pct_of_peak_sustained_elapsed	add=OK	passes=1	unit=gpc_cycle	hw=sm	desc=# of cycles where tensor pipe was active
+dram__bytes.sum	add=OK	passes=1	unit=byte	hw=dram	desc=# of bytes accessed in DRAM
+dram__bytes.sum.per_second	add=OK	passes=1	unit=byte	hw=dram	desc=# of bytes accessed in DRAM
+dram__bytes_read.sum	add=CUPTI_ERROR_INVALID_PARAMETER	passes=0	unit=-	hw=-	desc=CUPTI_ERROR_INVALID_METRIC_NAME
+dram__bytes_write.sum	add=CUPTI_ERROR_INVALID_PARAMETER	passes=0	unit=-	hw=-	desc=CUPTI_ERROR_INVALID_METRIC_NAME
+dram__read_throughput.avg.pct_of_peak_sustained_elapsed	add=OK	passes=1	unit=percent	hw=dram	desc=DRAM read throughput
+dram__write_throughput.avg.pct_of_peak_sustained_elapsed	add=OK	passes=1	unit=percent	hw=dram	desc=DRAM write throughput
+dram__throughput.avg.pct_of_peak_sustained_elapsed	add=OK	passes=1	unit=percent	hw=dram	desc=DRAM throughput
+dram__cycles_elapsed.avg.per_second	add=OK	passes=1	unit=dram_cycle	hw=dram	desc=# of elapsed DRAM memory clock cycles
+fbpa__dram_read_bytes.sum	add=OK	passes=1	unit=byte	hw=fbpa	desc=# of DRAM read bytes
+gpu__time_duration.sum	add=OK	passes=1	unit=nanosecond	hw=gpu	desc=equals to gpu__time_duration_measured_user if collectable, otherwise equals to gpu__time_duration_measured_wallclock
