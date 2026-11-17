@@ -237,6 +237,11 @@ void write_stopped(const std::string& reason) {
     write_line("{\"event\":\"stopped\",\"reason\":\"" + json_escape(reason) + "\"}");
 }
 
+bool env_flag(const char* name) {
+    const char* v = std::getenv(name);
+    return v != nullptr && std::string(v) == "1";
+}
+
 void load_limits() {
     g_restart_samples = env_u64("FLYDVFS_RESTART_SAMPLES", 1500);
     g_restart_seconds = env_seconds("FLYDVFS_RESTART_SECONDS", 120);
@@ -247,7 +252,8 @@ CUptiResult apply_config() {
     set_config.pPmSamplingObject = g_sampler;
     set_config.configSize = g_config.size();
     set_config.pConfig = g_config.data();
-    set_config.hardwareBufferSize = 64 * 1024 * 1024;
+    // grokbot: FLYDVFS_HWBUF_MB (default 64) to test buffer-size cost
+    set_config.hardwareBufferSize = static_cast<size_t>(env_u64("FLYDVFS_HWBUF_MB", 64)) * 1024 * 1024;
     set_config.samplingInterval = g_interval;
     set_config.triggerMode = g_use_time
         ? CUPTI_PM_SAMPLING_TRIGGER_MODE_GPU_TIME_INTERVAL
@@ -503,10 +509,12 @@ bool setup_sampling(int device) {
 // grokbot: duty cycling. With FLYDVFS_DUTY_OFF_S > 0 the PM sampler is fully disabled
 // (cuptiPmSamplingStop + Disable, which releases the perfmon hardware) after each
 // FLYDVFS_DUTY_ON_S seconds of sampling, and re-enabled after FLYDVFS_DUTY_OFF_S seconds.
+long g_poll_ms = 20;
 double g_duty_on = 0.0;
 double g_duty_off = 0.0;
 
 void decode_loop() {
+    g_poll_ms = static_cast<long>(env_u64("FLYDVFS_POLL_MS", 20));
     g_duty_on = env_seconds("FLYDVFS_DUTY_ON_S", 0);
     g_duty_off = env_seconds("FLYDVFS_DUTY_OFF_S", 0);
     CUcontext context = nullptr;
@@ -597,7 +605,8 @@ void decode_loop() {
                 break;
             }
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        // grokbot: FLYDVFS_POLL_MS (default 20) to test decode-thread polling cost
+        std::this_thread::sleep_for(std::chrono::milliseconds(g_poll_ms));
     }
 }
 
@@ -702,13 +711,23 @@ int InitializeInjection(void) {
         fail(std::string("cuptiSubscribe: ") + cupti_error(status));
         return 0;
     }
+    if (env_flag("FLYDVFS_ATTACH_ONLY")) {
+        // grokbot: CUPTI loaded + subscribed, no callback enabled, no PM sampling.
+        // Hold the fifo open (like PM_OFF) so the controller sees a writer.
+        std::cerr << "[flydvfs] FLYDVFS_ATTACH_ONLY=1: subscribe only" << std::endl;
+        std::thread([] {
+            const char* path = std::getenv("FLYDVFS_SAMPLE_PATH");
+            g_fifo = ::open(path, O_WRONLY | O_CLOEXEC);
+        }).detach();
+        return 1;
+    }
     status = cuptiEnableCallback(1, subscriber, CUPTI_CB_DOMAIN_DRIVER_API, CUPTI_DRIVER_TRACE_CBID_cuLaunchKernel);
     if (status != CUPTI_SUCCESS) {
         fail(std::string("cuptiEnableCallback: ") + cupti_error(status));
         return 0;
     }
     cuptiEnableCallback(1, subscriber, CUPTI_CB_DOMAIN_DRIVER_API, CUPTI_DRIVER_TRACE_CBID_cuLaunchKernelEx);
-    std::thread([] {
+    std::thread([subscriber] {
         while (!g_seen_launch.load()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
@@ -720,6 +739,13 @@ int InitializeInjection(void) {
             cuCtxSetCurrent(context);
         }
         ensure_sampling();
+        if (env_flag("FLYDVFS_NO_CB")) {
+            // grokbot: launch callback only used as a start trigger; drop it after start
+            cuptiEnableCallback(0, subscriber, CUPTI_CB_DOMAIN_DRIVER_API, CUPTI_DRIVER_TRACE_CBID_cuLaunchKernel);
+            cuptiEnableCallback(0, subscriber, CUPTI_CB_DOMAIN_DRIVER_API, CUPTI_DRIVER_TRACE_CBID_cuLaunchKernelEx);
+            CUptiResult u = cuptiUnsubscribe(subscriber);
+            std::cerr << "[flydvfs] FLYDVFS_NO_CB=1: launch callback removed rc=" << static_cast<int>(u) << std::endl;
+        }
     }).detach();
     return 1;
 }

@@ -146,3 +146,9 @@ Mirror of this file: `/data/fly-dvfs-grokbot/DECISIONS.md`. All times Europe/War
 - c5 had already finished (10:55 CET), so x1 (apl18: baseline, cupti_obs, cupti_pmoff, cupti_1s, cupti_duty; 5 compact 2B shapes; 2 interleaved reps) started at 10:57 CET in container grokbot_x1 (snap_x1=6c707aa). ETA ~14:00–14:30 CET.
 - dx1 (des02: baseline, cupti_obs, cupti_pmoff, cupti_duty; 5 shapes; 2 reps) is chained behind grokbot_d4 via ~/grokbot_logs/chain_x.sh. d4 is on longbench_b8 (shape 4 of 9); ETA for d4 ~12:15, dx1 ~16:30–17:00 CET.
 - Analyze with scripts/grokbot/analyze_x.py x1 / dx1.
+
+## 2026-11-17 11:25 CET — isolating which CUPTI component costs energy (Deniz approved 11:11)
+- Sampler (fork) gained default-off flags: FLYDVFS_ATTACH_ONLY=1 (cuptiSubscribe only, no callback, no PM sampling), FLYDVFS_NO_CB=1 (PM sampling, launch callback disabled+unsubscribed right after start), FLYDVFS_POLL_MS (decode poll, default 20), FLYDVFS_HWBUF_MB (HW buffer, default 64). Builds in dfvs:latest. Snapshot snap_x2.
+- Ladder: baseline < attach < pmoff (attach+launch cb) < pm_nocb (attach+PM) < obs (attach+cb+PM); pm_slow = obs with 500 ms poll + 8 MiB buffer; cupti_1s (x1) = 1000 ms sampling; cupti_duty (x1) = 2 s on / 8 s off.
+- apl18: x1 already 3 runs in and healthy -> left running (no restart); x2 (baseline, cupti_obs anchor, cupti_attach, cupti_pm_nocb, cupti_pm_slow; 5 compact shapes; 2 interleaved reps) chained after grokbot_x1. Fresh baseline + obs in both campaigns so they compare within-campaign.
+- des02: dx1 had not started (waiting for d4), so its chain was replaced by dx1b = baseline, cupti_obs, cupti_pmoff, cupti_attach, cupti_pm_nocb, cupti_pm_slow (2 reps). Dropped duty/1s on des02 to keep it ~7 h (a des02 arm-rep over 5 shapes ≈ 36 min); fix candidates get re-tested on des02 once the costly component is known.
