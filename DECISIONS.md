@@ -176,3 +176,6 @@ Mirror of this file: `/data/fly-dvfs-grokbot/DECISIONS.md`. All times Europe/War
 - Queue on apl18: x1 rep2 (until ~13:45) -> p1 (baseline, sustrel_90, phase_obs, phase_85, phase_80; 5 compact 2B shapes; 2 interleaved reps; ETA ~16:00-16:30 CET) -> x2. chain pids 486904 (p1), 487047 (x2). des02: dx1b unchanged.
 - Next: if phase_obs ~ baseline and the detector switches sensibly, compare phase_85/phase_80 against sustrel_90 (energy at equal or lower duration), then run the best on 9B and on des02.
 
+
+## 2026-11-17 12:30 CET — p1 unqueued, x2 moved back directly after x1
+- Reason: Deniz (11:42 CET) said not to plan/build further controllers yet; focus is measuring/fixing the CUPTI sampler. The 12:20 session had chained p1 (dynamic launch-callback controller) before x2, delaying the isolation arms. Killed both chain_x waiters (p1, x2) and re-chained x2 directly after grokbot_x1. p1 code (0c9074d) stays in the fork, unrun, pending Deniz's go-ahead.
