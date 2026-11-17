@@ -1,0 +1,8 @@
+# label kind arg codedir extra-flydvfs-args
+bece6f9 flydvfs - /code/asis_bece6f9 --delay 40 --cap-window 1
+sm2598 static_sm 2598
+pl450 static_pl 450
+sm2454 static_sm 2454
+pl400 static_pl 400
+sm2743 static_sm 2743
+sm2310 static_sm 2310
