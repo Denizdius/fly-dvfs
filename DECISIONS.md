@@ -87,3 +87,28 @@ Mirror of this file: `/data/fly-dvfs-grokbot/DECISIONS.md`. All times Europe/War
 - apl18 c4 (chained after c3, snapshot snap_c4): sustrel_obs, sustrel_90, 93, 88, 96 on the 5 compact 2B shapes. Expected: obs ≈ 0%, 90 ≈ sm2598, and the 88–96 sweep gives the knee on the 5090 for a card-agnostic fraction.
 - des02 d2 (after d1): LongBench b64/b256 reruns for rel2l_90, sm2577, sm2415, probe_edp, rel2l_85 (completes d1). d3 (after d2): sustrel_obs, sustrel_90, sustrel_85 on all 5 shapes.
 - Plan change: the earlier plan (probe winner on 9B / longbench_b256_o2000) now applies to the sustrel winner instead of the probe; then all 14 shapes on both cards.
+
+## 2026-11-17 06:25 CET — Outcome d1/mem5001 (4070 Ti memory clock lock at 5001 MHz): clearly negative
+- mem5001 (lmc 5001, about half the 10501 default), 5 shapes vs des02 baselines: mean dE +19.6%, dJ/tok +19.4%, dDur +76.0% (alpaca b8 +28.6%/+94.7%, b64 +24.1%/+89.8%, b256 +25.3%/+89.2%; longbench b64 +9.9%/+53.2%, b256 +10.1%/+52.9%). Power falls (111–157 W) but run time nearly doubles, so energy goes up. Baseline noise ≤0.13%.
+- LongBench ran fine in d1 after the data.zip fix (mem5001 longbench exit 0).
+- Reading: the 2B decode on the 4070 Ti is bound by memory bandwidth, so deep memory-clock cuts are useless. mem10251 (one step below the default) is running now and is kept to check whether a small memory step is free. Memory-clock locks will not go into the generic controller unless mem10251 shows a clear win.
+- State: apl18 c3 on its last config (rel_twolevel, alpaca b256), c4 chained; des02 d1 on mem10251 (last config), d2/d3 chained. No change of plan.
+- Housekeeping: my status check pulled the public `alpine` image on des02 (to read the volume read-only); I removed it afterwards.
+
+## 2026-11-17 07:25 CET — Outcomes c3/rel_twolevel, c4/sustrel_obs, c4/sustrel_90 (partial), d1/mem10251, d2 (partial)
+- c3 finished. rel_twolevel (CUPTI two-level, sustained-relative): mean dE +10.9%, dDur +1.4% (alpaca b8 +18.7%). Same story as c2: CUPTI overhead outweighs the caps on the 5090. c3 closed.
+- c4/sustrel_obs (NVML-only observer, FRAC=1.0, no CUPTI): mean dE +0.5%, dJ/tok +0.5%, dDur +0.0% (per case −0.0…+1.2%, inside baseline noise ≤0.9%). The NVML-only tool costs essentially nothing, vs +17.7% for the CUPTI observer. This confirms the decision to drop CUPTI.
+- c4/sustrel_90 (4/5 shapes so far): mean −14.7% / +4.8% (3.06 %/%); alpaca b256 −14.7/+5.4, b64 −14.0/+4.2, b8 −12.9/+2.7, longbench b64 −17.4/+6.9. This is close to the static sm2598 (−17.1/+6.0, 2.85 %/%) with slightly better efficiency, so the sustained-clock measurement plus the cap works online without hand-tuned MHz. The small energy gap is likely the unlocked 5 s measurement window plus the start-up delay. Comparison point, c3/sm2670 static 92.5%: −12.2/+3.7.
+- d1 finished. mem10251 (4070 Ti, one memory step below default): +0.7% / +0.3%, no gain. Decision: memory-clock locks are out of the generic controller on both cards (5090 mem7001 −5.5/+59.9, 4070 Ti mem5001 +19.6/+76.0, mem10251 +0.7/+0.3).
+- d2 (LongBench reruns) is running. rel2l_90 longbench b64/b256: −2.3% / +2.2%. On LongBench the 4070 Ti sits mostly in the unlocked band (fraction ≥0.90), so the relative two-level saves little there. sm2577 is next.
+- No change of plan: c4 keeps going (93, 88, 96 to come), then d2 → d3. Next session: finish the sustrel knee on the 5090, then queue c5 = sustrel winner on 9B and on longbench_b256_o2000, then all 14 shapes. GPU left untouched (campaigns reset it per case).
+
+## 2026-11-17 08:30 CET — Outcome c4 (5090, NVML-only sustrel knee), decision c5
+- c4 finished ~08:05 CET (all 25 cases exit 0). 5 compact 2B shapes vs compare_20261111 baselines (noise ≤0.9%), mean dE / dJ/tok / dDur (eff %/%):
+  sustrel_obs +0.5 / +0.5 / +0.0; sustrel_96 −6.9 / −6.9 / +1.7 (4.00); sustrel_93 −9.7 / −9.6 / +3.0 (3.22); sustrel_90 −15.7 / −15.7 / +5.6 (2.80); sustrel_88 −17.3 / −17.3 / +6.8 (2.55).
+- Static references: sm2743 (95%) −8.8/+2.5 (3.51), sm2670 (92.5%) −12.2/+3.7 (3.27), sm2598 (90%) −17.1/+6.0 (2.85), sm2454 (85%) −20.4/+10.4. The online sustrel curve sits on the static frontier (no hand-tuned MHz), losing ~1 pt of energy at 90% to the unlocked measurement window.
+- Knee: efficiency falls steadily as the fraction drops; the biggest step is 93→90 (+6 pts energy for +2.6 pts time), below 90 the extra savings shrink (88: +1.6 pts energy for +1.2 pts time). LongBench shapes save more (−19.6% at 90/88) but cost more time (+8.8%).
+- Decision: FRAC=0.90 is the primary candidate (matches the 4070 Ti, where 90% static gave −22.5/+1.7), 0.93 is the low-slowdown alternative. Both go to the generalisation test.
+- c5 on apl18 (code /code/snap_c4 = 372bbeb, unchanged; runner campaign2.sh; container grokbot_c5): configs sustrel_90 then sustrel_93; cases 2B longbench_b256_o2000, 2B alpaca_b256_o2000, 9B alpaca b8/b64/b256 o500, 9B longbench b64/b256 o500, 9B longbench_b256_o2000 (same args as compare_20261111 / compare_9b_20261111 baselines). ETA ≈ 80 min per config → done ≈ 11:15 CET.
+- Why: checks that one fraction carries over to a 4.5× larger model and to long decodes, where the sustained clock and the compute/memory balance differ, before spending ~6 h on all 14 shapes.
+
