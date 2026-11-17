@@ -58,6 +58,41 @@ const char* kMetricNames[] = {
 };
 
 const int kEmptyRestartLimit = 5;
+
+// grokbot phase detector (FLYDVFS_PHASE=1): no PM sampling. The launch callback
+// counts eager kernel launches, their CTAs (grid size, which scales with the
+// tokens in a step) and CUDA-graph launches. A thread appends cumulative counters
+// "t_monotonic launches ctas graphs" every FLYDVFS_PHASE_MS (default 50) to
+// FLYDVFS_PHASE_PATH. The controller turns the CTA rate into prefill/decode.
+bool g_phase_mode = false;
+std::atomic<uint64_t> g_ph_launches{0};
+std::atomic<uint64_t> g_ph_ctas{0};
+std::atomic<uint64_t> g_ph_graphs{0};
+
+void phase_loop() {
+    const char* path = std::getenv("FLYDVFS_PHASE_PATH");
+    if (path == nullptr || *path == '\0') {
+        return;
+    }
+    FILE* out = std::fopen(path, "a");
+    if (out == nullptr) {
+        return;
+    }
+    unsigned long long ms = 50;
+    if (const char* e = std::getenv("FLYDVFS_PHASE_MS")) {
+        unsigned long long v = std::strtoull(e, nullptr, 10);
+        if (v > 0) ms = v;
+    }
+    while (true) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(ms));
+        double t = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+        std::fprintf(out, "%.4f %llu %llu %llu\n", t,
+            static_cast<unsigned long long>(g_ph_launches.load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(g_ph_ctas.load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(g_ph_graphs.load(std::memory_order_relaxed)));
+        std::fflush(out);
+    }
+}
 const double kUnknownGraceSeconds = 2.0;
 
 std::once_flag g_once;
@@ -655,6 +690,12 @@ void start_sampling() {
             fail(std::string("open sample fifo: ") + std::strerror(errno));
             return;
         }
+        if (g_phase_mode) {
+            // grokbot: phase detector only, PM sampling never enabled
+            std::cerr << "[flydvfs] FLYDVFS_PHASE=1: launch-counter phase detector, no PM sampling" << std::endl;
+            std::thread(phase_loop).detach();
+            return;
+        }
         if (std::getenv("FLYDVFS_PM_OFF") != nullptr && std::string(std::getenv("FLYDVFS_PM_OFF")) == "1") {
             // grokbot: injection + launch callback only, PM sampling never enabled
             std::cerr << "[flydvfs] FLYDVFS_PM_OFF=1: PM sampling disabled" << std::endl;
@@ -690,12 +731,32 @@ void CUPTIAPI on_launch(void*, CUpti_CallbackDomain domain, CUpti_CallbackId cbi
     if (domain != CUPTI_CB_DOMAIN_DRIVER_API) {
         return;
     }
+    if (g_phase_mode && (cbid == CUPTI_DRIVER_TRACE_CBID_cuGraphLaunch || cbid == CUPTI_DRIVER_TRACE_CBID_cuGraphLaunch_ptsz)) {
+        if (static_cast<const CUpti_CallbackData*>(data)->callbackSite == CUPTI_API_ENTER) {
+            g_ph_graphs.fetch_add(1, std::memory_order_relaxed);
+        }
+        return;
+    }
     if (cbid != CUPTI_DRIVER_TRACE_CBID_cuLaunchKernel && cbid != CUPTI_DRIVER_TRACE_CBID_cuLaunchKernelEx) {
         return;
     }
     const auto* info = static_cast<const CUpti_CallbackData*>(data);
     if (info->callbackSite == CUPTI_API_ENTER) {
         g_seen_launch.store(true);
+        if (g_phase_mode && info->functionParams != nullptr) {
+            uint64_t ctas = 0;
+            if (cbid == CUPTI_DRIVER_TRACE_CBID_cuLaunchKernel) {
+                const auto* p = static_cast<const cuLaunchKernel_params*>(info->functionParams);
+                ctas = static_cast<uint64_t>(p->gridDimX) * p->gridDimY * p->gridDimZ;
+            } else {
+                const auto* p = static_cast<const cuLaunchKernelEx_params*>(info->functionParams);
+                if (p->config != nullptr) {
+                    ctas = static_cast<uint64_t>(p->config->gridDimX) * p->config->gridDimY * p->config->gridDimZ;
+                }
+            }
+            g_ph_launches.fetch_add(1, std::memory_order_relaxed);
+            g_ph_ctas.fetch_add(ctas, std::memory_order_relaxed);
+        }
     }
 }
 
@@ -705,6 +766,7 @@ int InitializeInjection(void) {
     if (std::getenv("FLYDVFS_SAMPLE_PATH") == nullptr || !this_process_runs_the_model()) {
         return 1;
     }
+    g_phase_mode = env_flag("FLYDVFS_PHASE");
     CUpti_SubscriberHandle subscriber;
     CUptiResult status = cuptiSubscribe(&subscriber, on_launch, nullptr);
     if (status != CUPTI_SUCCESS) {
@@ -727,6 +789,10 @@ int InitializeInjection(void) {
         return 0;
     }
     cuptiEnableCallback(1, subscriber, CUPTI_CB_DOMAIN_DRIVER_API, CUPTI_DRIVER_TRACE_CBID_cuLaunchKernelEx);
+    if (g_phase_mode) {
+        cuptiEnableCallback(1, subscriber, CUPTI_CB_DOMAIN_DRIVER_API, CUPTI_DRIVER_TRACE_CBID_cuGraphLaunch);
+        cuptiEnableCallback(1, subscriber, CUPTI_CB_DOMAIN_DRIVER_API, CUPTI_DRIVER_TRACE_CBID_cuGraphLaunch_ptsz);
+    }
     std::thread([subscriber] {
         while (!g_seen_launch.load()) {
             std::this_thread::sleep_for(std::chrono::milliseconds(5));

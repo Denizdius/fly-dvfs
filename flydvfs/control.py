@@ -481,6 +481,113 @@ def _sustrel_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, ou
         time.sleep(0.5)
 
 
+def _phase_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, output_dir, phase_path) -> None:
+    """grokbot dynamic prefill/decode controller (no PM sampling). The injected sampler counts
+    eager kernel launches and their CTAs (grid size scales with the tokens in a step; CUDA-graph
+    decode steps add almost no eager CTAs). Prefill = eager CTA rate well above a low percentile
+    of the recent rate. After the delay the sustained SM clock is measured unlocked (as sustrel);
+    then decode runs at FLYDVFS_LO_FRAC x sustained and prefill at FLYDVFS_HI_FRAC x sustained
+    (>= 1.0 = unlocked). LO=HI=1.0 never caps (observer for the detector's own overhead)."""
+    import collections
+    lo_frac = float(os.environ.get("FLYDVFS_LO_FRAC", "0.85"))
+    hi_frac = float(os.environ.get("FLYDVFS_HI_FRAC", "1.0"))
+    measure_s = float(os.environ.get("FLYDVFS_MEASURE_S", "5"))
+    enter_x = float(os.environ.get("FLYDVFS_PH_ENTER", "3.0"))
+    exit_x = float(os.environ.get("FLYDVFS_PH_EXIT", "1.5"))
+    dwell_s = float(os.environ.get("FLYDVFS_PH_DWELL_S", "0.3"))
+    hist_s = float(os.environ.get("FLYDVFS_PH_HIST_S", "60"))
+    pct = float(os.environ.get("FLYDVFS_PH_PCT", "0.10"))
+    log = (output_dir / "decisions.csv").open("w")
+    log.write("t,phase,cta_rate,ref_rate,target_mhz,reason\n")
+    end = time.perf_counter() + delay_s
+    while process.poll() is None and time.perf_counter() < end:
+        time.sleep(0.1)
+    t_start = trace.now()
+    sustained = None
+    while process.poll() is None:
+        time.sleep(0.5)
+        if trace.now() - t_start < measure_s:
+            continue
+        sustained = trace.sustained_mhz(t_start, min_samples=20)
+        if sustained or trace.now() - t_start > 120:
+            break
+    if not sustained:
+        sustained = device.sm_max_mhz
+        log.write(f"{trace.now():.2f},,,,,no busy samples, using catalog max\n")
+    lo = None if lo_frac >= 1.0 else _snap(lo_frac * sustained, device)
+    hi = None if hi_frac >= 1.0 else _snap(hi_frac * sustained, device)
+    print(f"[flydvfs] phase sustained {sustained} MHz decode {lo} prefill {hi}", flush=True)
+    log.write(f"{trace.now():.2f},init,,,{lo or ''},sustained={sustained} lo_frac={lo_frac} hi_frac={hi_frac}\n")
+    log.flush()
+
+    def apply(target):
+        if process.poll() is not None:
+            return
+        with nvml_lock:
+            if target is None:
+                nvml.unlock_sm_clock(gpu)
+            else:
+                nvml.lock_sm_clock(gpu, target)
+        cap.set_lock(target)
+
+    phase = "decode"
+    apply(lo)
+    switches = 0
+    last_switch = -1e9
+    hist = collections.deque()
+    prev = None
+    fh = None
+    buf = ""
+    while process.poll() is None:
+        if fh is None:
+            try:
+                fh = open(phase_path)
+            except OSError:
+                time.sleep(0.1)
+                continue
+        chunk = fh.read()
+        if not chunk:
+            time.sleep(0.02)
+            continue
+        buf += chunk
+        *lines, buf = buf.split("\n")
+        for line in lines:
+            parts = line.split()
+            if len(parts) != 4:
+                continue
+            t, launches, ctas, graphs = float(parts[0]), int(parts[1]), int(parts[2]), int(parts[3])
+            if prev is None or t <= prev[0]:
+                prev = (t, ctas)
+                continue
+            rate = (ctas - prev[1]) / (t - prev[0])
+            prev = (t, ctas)
+            hist.append((t, rate))
+            while hist and hist[0][0] < t - hist_s:
+                hist.popleft()
+            if len(hist) < 20:
+                continue
+            ordered = sorted(r for _, r in hist)
+            ref = max(ordered[int(pct * (len(ordered) - 1))], 1.0)
+            want = phase
+            if phase == "decode" and rate > enter_x * ref:
+                want = "prefill"
+            elif phase == "prefill" and rate < exit_x * ref:
+                want = "decode"
+            if want != phase and t - last_switch >= dwell_s:
+                phase = want
+                last_switch = t
+                switches += 1
+                target = hi if phase == "prefill" else lo
+                try:
+                    apply(target)
+                except NvmlError as exc:
+                    print(f"[flydvfs] phase lock failed: {exc}", flush=True)
+                log.write(f"{trace.now():.2f},{phase},{rate:.0f},{ref:.0f},{target or ''},switch\n")
+    log.write(f"{trace.now():.2f},end,,,,switches={switches}\n")
+    log.close()
+    print(f"[flydvfs] phase switches {switches}", flush=True)
+
+
 def run_application(
     command: list[str],
     gpu: int,
@@ -523,6 +630,10 @@ def run_application(
         if os.environ.get("FLYDVFS_POLICY", "fraction") != "sustrel":
             env["CUDA_INJECTION64_PATH"] = str(library)
         env["FLYDVFS_SAMPLE_PATH"] = fifo
+        phase_path = output_dir / "phase.txt"
+        if os.environ.get("FLYDVFS_POLICY", "fraction") == "phase":
+            env["FLYDVFS_PHASE"] = "1"
+            env["FLYDVFS_PHASE_PATH"] = str(phase_path)
         env["FLYDVFS_GPU"] = str(gpu)
         env["FLYDVFS_INTERVAL_NS"] = str(interval_ns)
         env["FLYDVFS_INTERVAL_CYCLES"] = str(interval_cycles)
@@ -540,11 +651,13 @@ def run_application(
             process = subprocess.Popen(command, env=env)
             if policy == "sustrel":
                 _sustrel_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, output_dir)
+            elif policy == "phase":
+                _phase_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, output_dir, phase_path)
             elif policy == "probe":
                 failsafe_unlocks = _probe_loop(
                     process, nvml, nvml_lock, gpu, device, samples, trace, cap, delay_s, cap_window_s, output_dir,
                 )
-            while policy not in ("probe", "sustrel") and process.poll() is None:
+            while policy not in ("probe", "sustrel", "phase") and process.poll() is None:
                 if locked is not None:
                     last_valid = samples.last_valid_at()
                     stale = last_valid is None or time.perf_counter() - last_valid >= FAILSAFE_S

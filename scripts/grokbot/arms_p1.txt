@@ -1,0 +1,6 @@
+# label kind arg codedir extra   (p1, apl18 RTX 5090: dynamic prefill/decode controller, launch-counter detector, no PM sampling)
+baseline baseline -
+sustrel_90 flydvfs FLYDVFS_POLICY=sustrel,FLYDVFS_FRAC=0.90,FLYDVFS_MEASURE_S=5 /code/snap_p1 --delay 40 --cap-window 1
+phase_obs flydvfs FLYDVFS_POLICY=phase,FLYDVFS_LO_FRAC=1.0,FLYDVFS_HI_FRAC=1.0,FLYDVFS_MEASURE_S=5 /code/snap_p1 --delay 40 --cap-window 1
+phase_85 flydvfs FLYDVFS_POLICY=phase,FLYDVFS_LO_FRAC=0.85,FLYDVFS_HI_FRAC=1.0,FLYDVFS_MEASURE_S=5 /code/snap_p1 --delay 40 --cap-window 1
+phase_80 flydvfs FLYDVFS_POLICY=phase,FLYDVFS_LO_FRAC=0.80,FLYDVFS_HI_FRAC=1.0,FLYDVFS_MEASURE_S=5 /code/snap_p1 --delay 40 --cap-window 1
