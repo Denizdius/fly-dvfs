@@ -1,0 +1,8 @@
+# label kind arg codedir extra   (des02 RTX 4070 Ti, sustained ~2863 MHz; delay 35 s as in the des02 campaigns)
+rel2l_90 flydvfs FLYDVFS_POLICY=relative,FLYDVFS_BANDS=0.90:none;0.30:0.75,FLYDVFS_LOWEST=0.3333,FLYDVFS_REL_MAP=0.75:0.90;0.3333:0.85 /code/snap_d1 --delay 35 --cap-window 1
+sm2577 static_sm 2577
+sm2415 static_sm 2415
+probe_edp flydvfs FLYDVFS_POLICY=probe,FLYDVFS_OBJECTIVE=edp,FLYDVFS_BUDGET=0.10 /code/snap_d1 --delay 35 --cap-window 1
+rel2l_85 flydvfs FLYDVFS_POLICY=relative,FLYDVFS_BANDS=0.90:none;0.30:0.75,FLYDVFS_LOWEST=0.3333,FLYDVFS_REL_MAP=0.75:0.85;0.3333:0.70 /code/snap_d1 --delay 35 --cap-window 1
+mem5001 static_multi lmc=5001:5001
+mem10251 static_multi lmc=10251:10251

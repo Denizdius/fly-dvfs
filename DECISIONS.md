@@ -48,3 +48,19 @@ Mirror of this file: `/data/fly-dvfs-grokbot/DECISIONS.md`. All times Europe/War
 - Reading: on the 5090 the efficiency (energy % per 1% slower) falls monotonically with depth: 95% ≈ 6.5 (1 shape), 90% 2.85, 85% 1.95. The 90→85% step buys −3.3% energy for +4.4% time. So the useful operating range on this card is 90–97% of the sustained clock; deeper is only worth it in phases that are measurably insensitive.
 - Decision: every campaign from c2 on runs from an immutable snapshot of the fork (`~/fly-dvfs-grokbot/snap_<exp>/flydvfs` via `git archive`), because the code dir is imported fresh per case and I keep editing the fork while campaigns run.
 - Added `FLYDVFS_BANDS` / `FLYDVFS_LOWEST` override in `mapping.py` (separators `;`), so two-level bands (unlock ≥0.90) can run with sustained-relative positions (`FLYDVFS_POLICY=relative`, `FLYDVFS_REL_MAP`). Added `campaign2.sh` with `static_multi` (any combination of lgc / lmc / pl per case) for memory-clock and combo statics.
+
+## 2026-11-17 03:42 CET — Interruption #2; des02 is free
+- My session was interrupted again at ~03:40 during a long wait. State on resume: apl18 `grokbot_c1` still running (sm2310, last config of c1), chains for c2/c3 alive, this log intact. From now on I work in short sessions and never block on long waits; campaigns are chained detached on the servers.
+- des02's `dvfs-qwen35-2b-agree2` finished ~03:40 (exit 0). The RTX 4070 Ti is idle (210 MHz, no containers), so it is now available for grokbot runs.
+
+## 2026-11-17 03:48 CET — Outcome: des02 agree2 campaign (AGREE_UP=2, 14 shapes) vs des02 baselines
+- Analysis: `scripts/grokbot/analyze.py /data/fly-dvfs/trial_results/dvfs_agree2/run1` (des02 baselines `trial_results/baseline/run{1,2}`, noise ≤0.3% except alpaca b256/o2000 2.8% E / 4.1% dur).
+- agree2: mean dE −16.8%, dJ/tok −16.7%, dDur +4.6% (3.68 %/%). Compare: bece6f9 cap (AGREE_UP=1) −16.0%/+3.6% (4.44), two-level (dvfs/run1) −23.9%/+4.3% (5.53).
+- Reading: requiring two agreeing windows before stepping up did not help: same savings as bece6f9, ~1 pt more time. The gap to two-level is still the LongBench b16–b64 shapes (agree2 −4.7…−8.3% energy vs two-level −23.7…−23.9%), i.e. the 0.80 unlock threshold. AGREE_UP=2 is not worth keeping.
+
+## 2026-11-17 03:50 CET — Campaign d1 on des02 (cross-GPU check)
+- Run from immutable snapshot `~/fly-dvfs-grokbot/snap_d1` (NFS, mounted as /code), `scripts/grokbot/campaign_des02.sh d1 configs_d1.txt cases_des02.txt`, container `grokbot_d1` (image `dvfs`, --gpus all --privileged --ipc=host, -v my_volume:/data, same as dvfs-qwen35-2b-agree2). Workloads are the existing `/data/fly-dvfs/TokenPowerBench/<case>.sh` scripts with OUTPUT_DIR redirected to `/data/fly-dvfs-grokbot/trial_results/grokbot_d1/`, so the args match the des02 baselines exactly. GPU reset (rgc, rmc, pl default 285 W, pm 1) before/after every case.
+- Shapes: alpaca b8/b64/b256 o500, longbench b64/b256 o500 (same compact set as apl18).
+- Configs, in priority order: rel2l_90 (two-level bands, unlock ≥0.90, capped band at 90% of sustained, lowest 85%) — the same config queued on the 5090 in c3, so it is a direct cross-GPU test; sm2577 (static 90% of ~2863 MHz sustained); sm2415 (static, the clock two-level used here); probe_edp (same as c2 on the 5090); rel2l_85 (capped band 85%, lowest 70% — the 4070 Ti-tuned variant); mem5001 and mem10251 (memory clock locks; 10251 is one step below the 10501 default).
+- Why: tests whether one parameter set (sustained-relative positions) works on both cards, and whether the online probe finds the card-specific sweet spot (deep on the memory-bound 4070 Ti, shallow on the 5090) by itself.
+- ETA: ~35 min per config on des02 (~1850 s of measured batch time) → ~4.3 h, done ≈ 08:10 CET.
