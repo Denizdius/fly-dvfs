@@ -112,3 +112,9 @@ Mirror of this file: `/data/fly-dvfs-grokbot/DECISIONS.md`. All times Europe/War
 - c5 on apl18 (code /code/snap_c4 = 372bbeb, unchanged; runner campaign2.sh; container grokbot_c5): configs sustrel_90 then sustrel_93; cases 2B longbench_b256_o2000, 2B alpaca_b256_o2000, 9B alpaca b8/b64/b256 o500, 9B longbench b64/b256 o500, 9B longbench_b256_o2000 (same args as compare_20261111 / compare_9b_20261111 baselines). ETA ≈ 80 min per config → done ≈ 11:15 CET.
 - Why: checks that one fraction carries over to a 4.5× larger model and to long decodes, where the sustained clock and the compute/memory balance differ, before spending ~6 h on all 14 shapes.
 
+
+## 2026-11-17 08:35 CET — Outcome d2 (4070 Ti LongBench reruns), state
+- d2 LongBench b64/b256 o500 vs des02 baselines: sm2577 (static 90%) −23.2% E / −23.1% J/tok / +5.3% dur (4.41 %/%); sm2415 (84%) −27.9 / −27.9 / +8.6 (3.25); rel2l_90 −2.3 / +2.2 (b64 +11.1% E: stays unlocked); probe_edp −2.0 / +2.3. rel2l_85 running, then d3 (sustrel_obs/90/85) chains automatically.
+- With d1, static 90% on the 4070 Ti over all 5 compact shapes: ≈ −22.8% E / +3.1% dur. The CUPTI policies again fall far short of the static cap on LongBench, consistent with the decision to go NVML-only.
+- No change of plan. apl18: c5 started 08:31 CET.
+
