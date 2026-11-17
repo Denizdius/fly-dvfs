@@ -1,0 +1,5 @@
+# label kind env codedir extra
+probe_sm_b5 flydvfs FLYDVFS_POLICY=probe,FLYDVFS_BUDGET=0.05 /code --delay 40 --cap-window 1
+probe_pl_b5 flydvfs FLYDVFS_POLICY=probe,FLYDVFS_ACTUATOR=pl,FLYDVFS_BUDGET=0.05,FLYDVFS_LEVELS=1.0;0.92;0.85;0.78;0.72;0.66;0.6 /code --delay 40 --cap-window 1
+relative flydvfs FLYDVFS_POLICY=relative /code --delay 40 --cap-window 1
+observer flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0 /code --delay 40 --cap-window 1
