@@ -1,0 +1,5 @@
+# label kind arg codedir extra   (dx1, des02 RTX 4070 Ti: CUPTI overhead, interleaved, fresh baseline)
+baseline baseline -
+cupti_obs flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0 /code/snap_x1 --delay 35 --cap-window 1
+cupti_pmoff flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0,FLYDVFS_PM_OFF=1 /code/snap_x1 --delay 35 --cap-window 1
+cupti_duty flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0,FLYDVFS_DUTY_ON_S=2,FLYDVFS_DUTY_OFF_S=8 /code/snap_x1 --delay 35 --cap-window 1

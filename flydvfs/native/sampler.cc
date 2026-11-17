@@ -500,7 +500,15 @@ bool setup_sampling(int device) {
     return true;
 }
 
+// grokbot: duty cycling. With FLYDVFS_DUTY_OFF_S > 0 the PM sampler is fully disabled
+// (cuptiPmSamplingStop + Disable, which releases the perfmon hardware) after each
+// FLYDVFS_DUTY_ON_S seconds of sampling, and re-enabled after FLYDVFS_DUTY_OFF_S seconds.
+double g_duty_on = 0.0;
+double g_duty_off = 0.0;
+
 void decode_loop() {
+    g_duty_on = env_seconds("FLYDVFS_DUTY_ON_S", 0);
+    g_duty_off = env_seconds("FLYDVFS_DUTY_OFF_S", 0);
     CUcontext context = nullptr;
     CUdevice device;
     if (cuDeviceGet(&device, g_device) == CUDA_SUCCESS) {
@@ -509,6 +517,20 @@ void decode_loop() {
     }
     while (!g_stop.load() && !g_fatal) {
         std::string reason;
+        if (g_duty_off > 0 && g_duty_on > 0 && session_seconds() >= g_duty_on) {
+            stop_and_disable();
+            auto until = std::chrono::steady_clock::now() + std::chrono::duration<double>(g_duty_off);
+            while (!g_stop.load() && std::chrono::steady_clock::now() < until) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            }
+            if (g_stop.load()) {
+                break;
+            }
+            if (!restart_session("duty")) {
+                break;
+            }
+            continue;
+        }
         if (budget_reason(reason)) {
             if (!restart_session(reason)) {
                 break;
@@ -622,6 +644,11 @@ void start_sampling() {
         g_fifo = ::open(path, O_WRONLY | O_CLOEXEC);
         if (g_fifo < 0) {
             fail(std::string("open sample fifo: ") + std::strerror(errno));
+            return;
+        }
+        if (std::getenv("FLYDVFS_PM_OFF") != nullptr && std::string(std::getenv("FLYDVFS_PM_OFF")) == "1") {
+            // grokbot: injection + launch callback only, PM sampling never enabled
+            std::cerr << "[flydvfs] FLYDVFS_PM_OFF=1: PM sampling disabled" << std::endl;
             return;
         }
         if (!setup_sampling(device_index())) {
