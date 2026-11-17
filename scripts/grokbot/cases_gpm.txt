@@ -1,0 +1,2 @@
+2B alpaca 64 500 2048
+2B longbench 64 500 14848

@@ -1,0 +1,2 @@
+idle90
+alpaca_b64_o500
