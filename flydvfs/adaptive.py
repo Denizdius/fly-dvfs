@@ -51,6 +51,9 @@ class ProbeConfig:
     phase_jump: float = 0.20      # relative change of R_ref that counts as a new phase
     block_s: float = 30.0         # how long a level that broke the budget stays blocked
     down_margin: float = 0.5      # go deeper only while slowdown < down_margin * budget
+    objective: str = "budget"     # "budget" or "edp": minimise epb * (1/(1-slow))**k under the budget
+    k: float = 1.0                # delay exponent for the edp objective
+    eps: float = 0.005            # minimum objective improvement to keep descending
 
     @classmethod
     def from_env(cls) -> "ProbeConfig":
@@ -65,6 +68,9 @@ class ProbeConfig:
         c.phase_jump = _env_float("FLYDVFS_PHASE_JUMP", c.phase_jump)
         c.block_s = _env_float("FLYDVFS_BLOCK_S", c.block_s)
         c.down_margin = _env_float("FLYDVFS_DOWN_MARGIN", c.down_margin)
+        c.objective = os.environ.get("FLYDVFS_OBJECTIVE", c.objective)
+        c.k = _env_float("FLYDVFS_K", c.k)
+        c.eps = _env_float("FLYDVFS_EPS", c.eps)
         return c
 
 
@@ -123,6 +129,8 @@ class ProbeController:
             self.windows_at += 1
         sl = self.slow[applied]
         nxt = self.level
+        if c.objective == "edp":
+            return self._edp_step(t, applied, sl)
         if sl > c.budget:
             self.blocked_until[applied] = t + c.block_s
             nxt = max(0, applied - 1)
@@ -139,4 +147,35 @@ class ProbeController:
             self.windows_at = 0
         if self.since_ref >= c.ref_every:
             return 0  # one reference window, then back to self.level
+        return self.level
+
+    def objective(self, i: int) -> float | None:
+        if i == 0:
+            return 1.0
+        if i not in self.slow:
+            return None
+        s = min(self.slow[i], 0.5)
+        return self.epb[i] * (1.0 / (1.0 - s)) ** self.cfg.k
+
+    def _edp_step(self, t: float, applied: int, sl: float) -> int:
+        c = self.cfg
+        j = self.objective(applied)
+        jup = self.objective(applied - 1)
+        nxt = self.level
+        if sl > c.budget or (jup is not None and j is not None and j > jup + c.eps and self.windows_at >= c.min_windows):
+            self.blocked_until[applied] = t + c.block_s
+            nxt = max(0, applied - 1)
+            self.last_reason = f"J {j:.3f} vs up {jup if jup is None else round(jup, 3)} slow {sl:+.3f}, up"
+        elif (self.windows_at >= c.min_windows and applied + 1 < len(c.levels)
+              and self.blocked_until.get(applied + 1, -1) <= t
+              and (jup is None or j is None or j < jup - c.eps)):
+            nxt = applied + 1
+            self.last_reason = f"J {j:.3f} slow {sl:+.3f}, down"
+        else:
+            self.last_reason = f"J {j:.3f} slow {sl:+.3f}, hold"
+        if nxt != self.level:
+            self.level = nxt
+            self.windows_at = 0
+        if self.since_ref >= c.ref_every:
+            return 0
         return self.level
