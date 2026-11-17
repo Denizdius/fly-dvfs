@@ -1,0 +1,9 @@
+baseline baseline -
+cupti_100ms flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0 /code/snap_x2 --delay 35 --cap-window 1 --sample-ms 100
+cupti_obs flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0 /code/snap_x2 --delay 35 --cap-window 1
+cupti_1s flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0 /code/snap_x2 --delay 35 --cap-window 1 --sample-ms 1000
+cupti_2s flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0 /code/snap_x2 --delay 35 --cap-window 1 --sample-ms 2000
+cupti_pmoff flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0,FLYDVFS_PM_OFF=1 /code/snap_x2 --delay 35 --cap-window 1
+cupti_poll500 flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0,FLYDVFS_POLL_MS=500 /code/snap_x2 --delay 35 --cap-window 1
+cupti_buf8 flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0,FLYDVFS_HWBUF_MB=8 /code/snap_x2 --delay 35 --cap-window 1
+cupti_pm_slow flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0,FLYDVFS_POLL_MS=500,FLYDVFS_HWBUF_MB=8 /code/snap_x2 --delay 35 --cap-window 1
