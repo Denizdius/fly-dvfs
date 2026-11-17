@@ -1,0 +1,7 @@
+# label kind arg codedir extra
+sm2670 static_sm 2670
+mem7001 static_multi lmc=405:7001
+sm2598_mem7001 static_multi lgc=180:2598/lmc=405:7001
+sm2598_pl400 static_multi lgc=180:2598/pl=400
+rel_twolevel flydvfs FLYDVFS_POLICY=relative,FLYDVFS_BANDS=0.90:none;0.30:0.75,FLYDVFS_LOWEST=0.3333,FLYDVFS_REL_MAP=0.75:0.90;0.3333:0.85 /code/snap_c3 --delay 40 --cap-window 1
+relative flydvfs FLYDVFS_POLICY=relative /code/snap_c3 --delay 40 --cap-window 1
