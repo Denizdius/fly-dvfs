@@ -1,0 +1,2 @@
+baseline baseline -
+dyn_obs flydvfs FLYDVFS_POLICY=phase,FLYDVFS_MEASURE_S=5,FLYDVFS_LO_FRAC=1.0,FLYDVFS_HI_FRAC=1.0 /code/snap_p2 --delay 40 --cap-window 1

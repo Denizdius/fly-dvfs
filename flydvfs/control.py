@@ -538,6 +538,11 @@ def _phase_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, outp
     prev = None
     fh = None
     buf = ""
+    # grokbot fix (p2): lines written before the controller starts (delay + measure) only warm
+    # the history; replaying them would fire stale switches back-to-back.
+    warm = True
+    durations = {"prefill": [], "decode": []}
+    phase_t0 = None
     while process.poll() is None:
         if fh is None:
             try:
@@ -547,6 +552,7 @@ def _phase_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, outp
                 continue
         chunk = fh.read()
         if not chunk:
+            warm = False
             time.sleep(0.02)
             continue
         buf += chunk
@@ -564,7 +570,9 @@ def _phase_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, outp
             hist.append((t, rate))
             while hist and hist[0][0] < t - hist_s:
                 hist.popleft()
-            if len(hist) < 20:
+            if phase_t0 is None:
+                phase_t0 = t
+            if len(hist) < 20 or warm:
                 continue
             ordered = sorted(r for _, r in hist)
             ref = max(ordered[int(pct * (len(ordered) - 1))], 1.0)
@@ -574,6 +582,8 @@ def _phase_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, outp
             elif phase == "prefill" and rate < exit_x * ref:
                 want = "decode"
             if want != phase and t - last_switch >= dwell_s:
+                durations[phase].append(t - phase_t0)
+                phase_t0 = t
                 phase = want
                 last_switch = t
                 switches += 1
@@ -582,7 +592,18 @@ def _phase_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, outp
                     apply(target)
                 except NvmlError as exc:
                     print(f"[flydvfs] phase lock failed: {exc}", flush=True)
-                log.write(f"{trace.now():.2f},{phase},{rate:.0f},{ref:.0f},{target or ''},switch\n")
+                log.write(f"{trace.now():.2f},{phase},{rate:.0f},{ref:.0f},{target or ''},switch t_mono={t:.3f}\n")
+                log.flush()
+    if phase_t0 is not None and prev is not None:
+        durations[phase].append(prev[0] - phase_t0)
+    import json as _json, statistics as _st
+    stats = {"switches": switches, "dwell_s": dwell_s, "enter_x": enter_x, "exit_x": exit_x}
+    for k, v in durations.items():
+        stats[k] = {"n": len(v), "total_s": round(sum(v), 2),
+                    "median_s": round(_st.median(v), 3) if v else None, "max_s": round(max(v), 2) if v else None}
+    tot = sum(stats[k]["total_s"] for k in durations) or 1.0
+    stats["prefill_frac"] = round(stats["prefill"]["total_s"] / tot, 4)
+    (output_dir / "phase_stats.json").write_text(_json.dumps(stats, indent=1))
     log.write(f"{trace.now():.2f},end,,,,switches={switches}\n")
     log.close()
     print(f"[flydvfs] phase switches {switches}", flush=True)
