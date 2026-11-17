@@ -1,0 +1,14 @@
+2B alpaca 8 500 2048
+2B alpaca 16 500 2048
+2B alpaca 32 500 2048
+2B alpaca 64 500 2048
+2B alpaca 128 500 2048
+2B alpaca 256 500 2048
+2B alpaca 256 2000 4096
+2B longbench 8 500 14848
+2B longbench 16 500 14848
+2B longbench 32 500 14848
+2B longbench 64 500 14848
+2B longbench 128 500 14848
+2B longbench 256 500 14848
+2B longbench 256 2000 14848
