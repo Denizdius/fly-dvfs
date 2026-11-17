@@ -118,3 +118,9 @@ Mirror of this file: `/data/fly-dvfs-grokbot/DECISIONS.md`. All times Europe/War
 - With d1, static 90% on the 4070 Ti over all 5 compact shapes: ≈ −22.8% E / +3.1% dur. The CUPTI policies again fall far short of the static cap on LongBench, consistent with the decision to go NVML-only.
 - No change of plan. apl18: c5 started 08:31 CET.
 
+
+## 2026-11-17 09:25 CET — Session check: d2 done, d3/sustrel_obs, c5/sustrel_90 7 of 8
+- d2 finished (07:36 UTC). rel2l_85 LongBench b64/b256: −22.0% E / −22.2% J/tok / +8.2% dur (2.66 %/%), clearly worse than static sm2577 (−23.2/+5.3, 4.41) and sm2415 (−27.9/+8.6, 3.25). The CUPTI relative policies are closed on the 4070 Ti too.
+- d3/sustrel_obs (4070 Ti, NVML-only observer, FRAC=1.0), 5 shapes: +1.4% E / +1.2% J/tok / −0.4% dur (per case +0.4…+2.1% E; baseline noise ≤0.13%). The tool costs ~1–2% on the 4070 Ti, more than on the 5090 (+0.5%), but it is far below CUPTI (~8%). sustrel_90 is running (since 08:17 UTC), sustrel_85 next.
+- c5/sustrel_90 on the 5090, 7 of 8 shapes done (9B longbench_b256_o2000 is running): 2B alpaca_b256_o2000 −14.8/+5.9; 2B longbench_b256_o2000 −17.5/+5.8; 9B alpaca b8 −16.0/+2.5, b64 −14.9/+4.0, b256 −14.4/+2.8; 9B longbench b64 −15.2/+8.3, b256 −17.3/+7.1. Mean −15.7% E / −15.8% J/tok / +5.2% dur (3.02 %/%), the same as on the compact 2B shapes (−15.7/+5.6). First sign that one fraction carries over to the 4.5× larger model and to long decodes without retuning.
+- No change of plan. c5 continues with sustrel_93 (ETA ≈ 11:15 CET); then decide the final fraction and the des02 follow-up from d3 sustrel_90/85. Coverage note: with c4+c5, sustrel_90 covers 13 shapes on the 5090. GPU left untouched (campaigns reset it per case).
