@@ -38,3 +38,7 @@ Mirror of this file: `/data/fly-dvfs-grokbot/DECISIONS.md`. All times Europe/War
 - sm2598 (static upper cap = 90% of sustained 2887 MHz): mean dE −17.1%, dJ/tok −17.1%, dDur +6.0%, 2.85 %/% — already far better than every earlier 5090 policy (best was two-level −9.2%/+12.9%). Per case −15.4…−18.6% energy for +3.6…+7.5% time, i.e. the 5090 has a steep power drop in the top ~10% of its V/F curve.
 - pl450 (static 450 W): −5.3%/+1.8% on 4 shapes; it only bites where the card draws >450 W (alpaca b8 runs at ~344 W, so no effect there). Power limit alone is not a generic knob for low-power phases.
 - Decision: add an `edp` objective to the probe (minimise energy-per-byte × time ratio^k, k=1, with a 10% hard slowdown cap), because a fixed 5% slowdown budget would stop the probe above the 90% sweet spot where the static data shows the best trade. c2 = probe_sm_b5, probe_sm_edp, probe_sm_b8, observer. probe_pl and relative deferred (pl not generic per above; relative still keys off the compute fraction which does not predict cost on the 5090).
+
+## 2026-11-17 02:51 CET — Interruption (my session), state check
+- My own session was interrupted during a wait (~02:50). Checked on resume: container `grokbot_c1` still running (Up 53 min, now at sm2454 / alpaca b8), chain waiter for c2 alive (pid 142207), fork HEAD 19cd3e9, this log intact. Nothing lost; no runs restarted.
+- pl450 completed: mean −7.1% energy / +2.4% time (2.93 %/%); LongBench b256 −14.2%/+4.9%, alpaca b8 no effect (+1.0%, within its 0.9% noise).
