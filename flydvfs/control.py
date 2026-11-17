@@ -444,6 +444,43 @@ def _probe_loop(process, nvml, nvml_lock, gpu, device, samples, trace, cap, dela
     return failsafe
 
 
+def _sustrel_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, output_dir) -> None:
+    """NVML-only controller (no CUPTI injection): after the delay, measure the sustained SM clock
+    (median clock while NVML util >= 60 %) for FLYDVFS_MEASURE_S seconds unlocked, then cap the SM
+    clock at FLYDVFS_FRAC x sustained. FLYDVFS_FRAC=1.0 never caps (tool-overhead observer)."""
+    frac = float(os.environ.get("FLYDVFS_FRAC", "0.90"))
+    measure_s = float(os.environ.get("FLYDVFS_MEASURE_S", "10"))
+    log = (output_dir / "decisions.csv").open("w")
+    log.write("t,frac,sustained_mhz,target_mhz,reason\n")
+    end = time.perf_counter() + delay_s
+    while process.poll() is None and time.perf_counter() < end:
+        time.sleep(0.1)
+    t_start = trace.now()
+    sustained = None
+    while process.poll() is None:
+        time.sleep(0.5)
+        if trace.now() - t_start < measure_s:
+            continue
+        sustained = trace.sustained_mhz(t_start, min_samples=20)
+        if sustained:
+            break
+        if trace.now() - t_start > 120:
+            break
+    if sustained is None:
+        sustained = device.sm_max_mhz
+        log.write(f"{trace.now():.2f},{frac},{sustained},,no busy samples, using catalog max\n")
+    target = None if frac >= 1.0 else _snap(frac * sustained, device)
+    print(f"[flydvfs] sustrel sustained {sustained} MHz frac {frac} -> cap {target}", flush=True)
+    log.write(f"{trace.now():.2f},{frac},{sustained},{target or ''},applied\n")
+    log.close()
+    if target is not None and process.poll() is None:
+        with nvml_lock:
+            nvml.lock_sm_clock(gpu, target)
+        cap.set_lock(target)
+    while process.poll() is None:
+        time.sleep(0.5)
+
+
 def run_application(
     command: list[str],
     gpu: int,
@@ -483,7 +520,8 @@ def run_application(
         os.mkfifo(fifo)
         samples = _Samples(fifo, validator, output_dir / "windows.jsonl", util)
         env = os.environ.copy()
-        env["CUDA_INJECTION64_PATH"] = str(library)
+        if os.environ.get("FLYDVFS_POLICY", "fraction") != "sustrel":
+            env["CUDA_INJECTION64_PATH"] = str(library)
         env["FLYDVFS_SAMPLE_PATH"] = fifo
         env["FLYDVFS_GPU"] = str(gpu)
         env["FLYDVFS_INTERVAL_NS"] = str(interval_ns)
@@ -500,11 +538,13 @@ def run_application(
         trace.start()
         try:
             process = subprocess.Popen(command, env=env)
-            if policy == "probe":
+            if policy == "sustrel":
+                _sustrel_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, output_dir)
+            elif policy == "probe":
                 failsafe_unlocks = _probe_loop(
                     process, nvml, nvml_lock, gpu, device, samples, trace, cap, delay_s, cap_window_s, output_dir,
                 )
-            while policy != "probe" and process.poll() is None:
+            while policy not in ("probe", "sustrel") and process.poll() is None:
                 if locked is not None:
                     last_valid = samples.last_valid_at()
                     stale = last_valid is None or time.perf_counter() - last_valid >= FAILSAFE_S

@@ -1,0 +1,6 @@
+# label kind arg codedir extra   (c4: NVML-only sustained-relative cap, no CUPTI injection)
+sustrel_obs flydvfs FLYDVFS_POLICY=sustrel,FLYDVFS_FRAC=1.0,FLYDVFS_MEASURE_S=5 /code/snap_c4 --delay 40 --cap-window 1
+sustrel_90 flydvfs FLYDVFS_POLICY=sustrel,FLYDVFS_FRAC=0.90,FLYDVFS_MEASURE_S=5 /code/snap_c4 --delay 40 --cap-window 1
+sustrel_93 flydvfs FLYDVFS_POLICY=sustrel,FLYDVFS_FRAC=0.93,FLYDVFS_MEASURE_S=5 /code/snap_c4 --delay 40 --cap-window 1
+sustrel_88 flydvfs FLYDVFS_POLICY=sustrel,FLYDVFS_FRAC=0.88,FLYDVFS_MEASURE_S=5 /code/snap_c4 --delay 40 --cap-window 1
+sustrel_96 flydvfs FLYDVFS_POLICY=sustrel,FLYDVFS_FRAC=0.96,FLYDVFS_MEASURE_S=5 /code/snap_c4 --delay 40 --cap-window 1

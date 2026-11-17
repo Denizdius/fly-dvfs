@@ -1,0 +1,4 @@
+# label kind arg codedir extra   (d3: NVML-only sustained-relative cap on the 4070 Ti)
+sustrel_obs flydvfs FLYDVFS_POLICY=sustrel,FLYDVFS_FRAC=1.0,FLYDVFS_MEASURE_S=5 /code/snap_d3 --delay 35 --cap-window 1
+sustrel_90 flydvfs FLYDVFS_POLICY=sustrel,FLYDVFS_FRAC=0.90,FLYDVFS_MEASURE_S=5 /code/snap_d3 --delay 35 --cap-window 1
+sustrel_85 flydvfs FLYDVFS_POLICY=sustrel,FLYDVFS_FRAC=0.85,FLYDVFS_MEASURE_S=5 /code/snap_d3 --delay 35 --cap-window 1
