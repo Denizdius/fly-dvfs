@@ -492,8 +492,11 @@ def _phase_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, outp
     lo_frac = float(os.environ.get("FLYDVFS_LO_FRAC", "0.85"))
     hi_frac = float(os.environ.get("FLYDVFS_HI_FRAC", "1.0"))
     measure_s = float(os.environ.get("FLYDVFS_MEASURE_S", "5"))
-    enter_x = float(os.environ.get("FLYDVFS_PH_ENTER", "3.0"))
-    exit_x = float(os.environ.get("FLYDVFS_PH_EXIT", "1.5"))
+    # grokbot p3: reference = median eager CTA rate over BUSY samples (rate > 0). p1/p2 used the
+    # 10th percentile over all samples, which is 0 whenever the history has idle time -> ref=1 and
+    # everything looked like prefill. On the 5090 2B run decode is ~20M CTA/s, prefill bursts 50-67M.
+    enter_x = float(os.environ.get("FLYDVFS_PH_ENTER", "2.0"))
+    exit_x = float(os.environ.get("FLYDVFS_PH_EXIT", "1.4"))
     dwell_s = float(os.environ.get("FLYDVFS_PH_DWELL_S", "0.3"))
     hist_s = float(os.environ.get("FLYDVFS_PH_HIST_S", "60"))
     pct = float(os.environ.get("FLYDVFS_PH_PCT", "0.10"))
@@ -574,8 +577,10 @@ def _phase_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, outp
                 phase_t0 = t
             if len(hist) < 20 or warm:
                 continue
-            ordered = sorted(r for _, r in hist)
-            ref = max(ordered[int(pct * (len(ordered) - 1))], 1.0)
+            busy = sorted(r for _, r in hist if r > 0)
+            if len(busy) < 20:
+                continue
+            ref = max(busy[len(busy) // 2], 1.0)
             want = phase
             if phase == "decode" and rate > enter_x * ref:
                 want = "prefill"

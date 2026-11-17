@@ -1,0 +1,6 @@
+baseline baseline -
+sustrel_90 flydvfs FLYDVFS_POLICY=sustrel,FLYDVFS_FRAC=0.90,FLYDVFS_MEASURE_S=5 /code/snap_p3 --delay 40 --cap-window 1
+dyn_obs flydvfs FLYDVFS_POLICY=phase,FLYDVFS_MEASURE_S=5,FLYDVFS_LO_FRAC=1.0,FLYDVFS_HI_FRAC=1.0 /code/snap_p3 --delay 40 --cap-window 1
+dyn_90 flydvfs FLYDVFS_POLICY=phase,FLYDVFS_MEASURE_S=5,FLYDVFS_LO_FRAC=0.90,FLYDVFS_HI_FRAC=1.0 /code/snap_p3 --delay 40 --cap-window 1
+dyn_85 flydvfs FLYDVFS_POLICY=phase,FLYDVFS_MEASURE_S=5,FLYDVFS_LO_FRAC=0.85,FLYDVFS_HI_FRAC=1.0 /code/snap_p3 --delay 40 --cap-window 1
+dyn_80 flydvfs FLYDVFS_POLICY=phase,FLYDVFS_MEASURE_S=5,FLYDVFS_LO_FRAC=0.80,FLYDVFS_HI_FRAC=1.0 /code/snap_p3 --delay 40 --cap-window 1
