@@ -4,6 +4,8 @@ import glob, json, os, re, statistics as st, sys
 T = "/data/fly-dvfs/trial_results"
 G = "/data/fly-dvfs-grokbot/trial_results"
 BASE = {"2B": "compare_20261111", "9B": "compare_9b_20261111"}
+# des02 (RTX 4070 Ti): baselines live in trial_results/baseline/runN/<case>
+DES02 = os.path.exists(f"{T}/baseline/run1")
 
 def load(f):
     d = json.load(open(f)); e = d["energy"]
@@ -13,12 +15,21 @@ def mean(rs):
     return {k: st.mean(r[k] for r in rs) for k in rs[0]}
 
 base = {}
+if DES02:
+    BASE = {}
+    for f in glob.glob(f"{T}/baseline/run*/*/local_*/batch_*_result.json"):
+        base.setdefault(("2B", f.split("/")[-3]), []).append(load(f))
 for m, tag in BASE.items():
     for f in glob.glob(f"{T}/{tag}/run*/baseline/*/local_*/batch_*_result.json"):
         case = f.split("/")[-3]
         base.setdefault((m, case), []).append(load(f))
-exps = sys.argv[1:] or sorted(os.path.basename(p)[8:] for p in glob.glob(f"{G}/grokbot_*"))
 rows = {}
+extra = [a for a in sys.argv[1:] if a.startswith("/")]
+for d in extra:  # existing des02 phase dirs, e.g. /data/fly-dvfs/trial_results/dvfs_agree2/run1
+    for f in sorted(glob.glob(f"{d}/*/local_*/batch_*_result.json")):
+        rows.setdefault(("old", d.split("trial_results/")[-1]), {}).setdefault(("2B", f.split("/")[-3]), []).append(load(f))
+sys.argv = [sys.argv[0]] + [a for a in sys.argv[1:] if not a.startswith("/")]
+exps = sys.argv[1:] or sorted(os.path.basename(p)[8:] for p in glob.glob(f"{G}/grokbot_*"))
 for exp in exps:
     for f in sorted(glob.glob(f"{G}/grokbot_{exp}/*/*/local_*/batch_*_result.json")):
         p = f.split("/"); label, name = p[-4], p[-3]
