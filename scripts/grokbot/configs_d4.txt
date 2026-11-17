@@ -1,0 +1,2 @@
+# label kind arg codedir extra   (d4: sustrel_90 on the 9 remaining des02 shapes)
+sustrel_90 flydvfs FLYDVFS_POLICY=sustrel,FLYDVFS_FRAC=0.90,FLYDVFS_MEASURE_S=5 /code/snap_d4 --delay 35 --cap-window 1
