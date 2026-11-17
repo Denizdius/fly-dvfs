@@ -320,7 +320,7 @@ def _snap(mhz: int, device) -> int:
 def _rel_map() -> dict[float, float]:
     raw = os.environ.get("FLYDVFS_REL_MAP", "0.90:0.95,0.75:0.90,0.50:0.85,0.30:0.80")
     out = {}
-    for item in raw.split(","):
+    for item in raw.replace(";", ",").split(","):
         a, b = item.split(":")
         out[float(a)] = float(b)
     return out

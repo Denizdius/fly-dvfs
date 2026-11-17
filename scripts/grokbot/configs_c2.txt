@@ -1,5 +1,5 @@
 # label kind env codedir extra
-probe_sm_b5 flydvfs FLYDVFS_POLICY=probe,FLYDVFS_BUDGET=0.05 /code --delay 40 --cap-window 1
-probe_sm_edp flydvfs FLYDVFS_POLICY=probe,FLYDVFS_OBJECTIVE=edp,FLYDVFS_BUDGET=0.10 /code --delay 40 --cap-window 1
-probe_sm_b8 flydvfs FLYDVFS_POLICY=probe,FLYDVFS_BUDGET=0.08 /code --delay 40 --cap-window 1
-observer flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0 /code --delay 40 --cap-window 1
+probe_sm_b5 flydvfs FLYDVFS_POLICY=probe,FLYDVFS_BUDGET=0.05 /code/snap_c2 --delay 40 --cap-window 1
+probe_sm_edp flydvfs FLYDVFS_POLICY=probe,FLYDVFS_OBJECTIVE=edp,FLYDVFS_BUDGET=0.10 /code/snap_c2 --delay 40 --cap-window 1
+probe_sm_b8 flydvfs FLYDVFS_POLICY=probe,FLYDVFS_BUDGET=0.08 /code/snap_c2 --delay 40 --cap-window 1
+observer flydvfs FLYDVFS_POLICY=probe,FLYDVFS_LEVELS=1.0 /code/snap_c2 --delay 40 --cap-window 1

@@ -26,10 +26,24 @@ _LEVELS = (
 )
 _LOWEST = 0.30
 
+# grokbot fork: optional band override, e.g. FLYDVFS_BANDS="0.90:none,0.30:0.75" FLYDVFS_LOWEST=0.3333
+import os as _os
+
+_bands = _os.environ.get("FLYDVFS_BANDS")
+if _bands:
+    _parsed = []
+    for _item in _bands.replace(";", ",").split(","):
+        _lo, _pos = _item.split(":")
+        _parsed.append((float(_lo), None if _pos.lower() == "none" else float(_pos)))
+    _LEVELS = tuple(_parsed)
+    _LOWEST = float(_os.environ.get("FLYDVFS_LOWEST", _LOWEST))
+
 HYSTERESIS = 0.05
 AGREE_DOWN = 2
 AGREE_UP = 1
 _POSITION_ORDER = (None, 0.90, 0.75, 0.50, 0.30)
+if _bands:
+    _POSITION_ORDER = tuple([None] + [p for _, p in _LEVELS if p is not None] + [_LOWEST])
 
 
 def span_position(compute_fraction: float) -> float | None:
@@ -52,7 +66,7 @@ def _depth(position: float | None) -> int:
 def _band_low(position: float | None) -> float:
     """Lowest compute fraction that maps to this span position."""
     if position is None:
-        return 0.80
+        return _LEVELS[0][0] if _LEVELS[0][1] is None else 0.80
     for low, level in _LEVELS:
         if level == position:
             return low

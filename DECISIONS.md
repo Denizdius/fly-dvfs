@@ -42,3 +42,9 @@ Mirror of this file: `/data/fly-dvfs-grokbot/DECISIONS.md`. All times Europe/War
 ## 2026-11-17 02:51 CET — Interruption (my session), state check
 - My own session was interrupted during a wait (~02:50). Checked on resume: container `grokbot_c1` still running (Up 53 min, now at sm2454 / alpaca b8), chain waiter for c2 alive (pid 142207), fork HEAD 19cd3e9, this log intact. Nothing lost; no runs restarted.
 - pl450 completed: mean −7.1% energy / +2.4% time (2.93 %/%); LongBench b256 −14.2%/+4.9%, alpaca b8 no effect (+1.0%, within its 0.9% noise).
+
+## 2026-11-17 03:30 CET — c1 statics (more), code snapshots, two-level bands option
+- sm2454 (85%): −20.4% / +10.4% (1.95 %/%). pl400: −12.7% / +5.3% (2.40) — strong on high-power shapes (LongBench b256 −20.4%/+9.4%) but zero on alpaca b8 (+1.3%, it only draws ~345 W). sm2743 (95%) alpaca b8: −6.9% / +1.1% (6.5 %/%).
+- Reading: on the 5090 the efficiency (energy % per 1% slower) falls monotonically with depth: 95% ≈ 6.5 (1 shape), 90% 2.85, 85% 1.95. The 90→85% step buys −3.3% energy for +4.4% time. So the useful operating range on this card is 90–97% of the sustained clock; deeper is only worth it in phases that are measurably insensitive.
+- Decision: every campaign from c2 on runs from an immutable snapshot of the fork (`~/fly-dvfs-grokbot/snap_<exp>/flydvfs` via `git archive`), because the code dir is imported fresh per case and I keep editing the fork while campaigns run.
+- Added `FLYDVFS_BANDS` / `FLYDVFS_LOWEST` override in `mapping.py` (separators `;`), so two-level bands (unlock ≥0.90) can run with sustained-relative positions (`FLYDVFS_POLICY=relative`, `FLYDVFS_REL_MAP`). Added `campaign2.sh` with `static_multi` (any combination of lgc / lmc / pl per case) for memory-clock and combo statics.
