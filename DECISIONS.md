@@ -326,3 +326,26 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - Next (one rep, new arms only, stored baselines reused): h2b smoke (h2b_5, h2b_3; alpaca b8/b64/b256, longbench b64) on apl11,
   des02 and apl18 (5090 with GPM, apl18 now free), detached via chain_h1.sh. Full 14-shape campaign only if h2b holds the slowdown
   target on longbench and beats static 90 % on des02/apl18.
+
+## 2026-11-18 13:25 CET — h2b smoke outcome: no full campaign; h2 needs a measured slowdown signal (h2c)
+- Runs: h2b_apl11 9/9, h2b_apl18 9/9, h2b_des02 9/9 exit 0 (ended 12:53 / 12:47 / 13:19 CET). After runs all GPUs idle,
+  default power limits (600/285/300 W), idle SM clocks (no lock). Calibration valid in 24/24 runs (16-24 windows; the
+  longbench calibration fix worked), GPM active on the 5090.
+- Means over alpaca b8/b64/b256 + longbench b64 (dE/dDur %): 
+  apl18 h2b_5 -12.0/+5.2, h2b_3 -10.2/+4.2, h1_fb10 -9.7/+5.7, sustrel_90 -14.7/+4.8.
+  des02 h2b_5 -25.0/+4.8, h2b_3 -20.5/+2.3, h1_fb10 -20.7/+3.5, sustrel_90 -21.4/+2.2.
+  apl11 h2b_5 -12.0/+5.0, h2b_3 -8.4/+2.8, h1_fb10 -14.3/+5.5 (no static run on the A100).
+- The bar (beat static 90 % on energy at <= its slowdown) is not met: the 5090 loses 2.7-4.5 pp; des02 h2b_3 ties
+  (-20.5/+2.3 vs -21.4/+2.2). h2b beats static only on des02 alpaca b8 (-30.9/+3.0 vs -22.0/+1.0) and b256 h2b_3.
+- Root cause: the structural model's predicted slowdown is off in both directions, so lambda tracks the wrong number:
+  apl11 longbench pred 5.2 % vs measured +12.6 %; des02 b256 h2b_5 pred 4.9 % vs +10.3 %; apl18 b256 pred 7.7 % vs +7.5 %
+  (lambda could not hold with 0.8 s switch latency); des02/apl18 longbench predicted 3-5 % but measured -0.3..+3.2 % with
+  37-60 % of time at r=1 (too cautious).
+- Decision: no 14-shape h2 campaign. Next candidate h2c (not launched): drive lambda with a measured slowdown (the calibration's
+  per-level tokens/s at matched features, refreshed by occasional short down-steps rather than unlocked references), start from
+  the static-90 % point as the per-card prior, and let the model only choose deviations from it. Static sustrel_90 stays the
+  recommendation on the 5090 and 4070 Ti.
+- Slide 18 check (grokbot_h1sanity, 5090, slow 0.05): the slide values are single raw windows from fb_decisions.csv; the controller
+  decides on the bucket EWMA (fb_summary Db1c0): J/tok 1.00 0.03809, 0.95 0.03431, 0.90 0.03220, 0.85 0.03009, 0.80 0.03458;
+  ms/tok 0.0867 / 0.0860 / 0.0887 / 0.0904 / 0.1349. Limit 0.0867 x 1.05 = 0.0910 ms -> 0.85 is the lowest level allowed, chosen
+  (exploit at t=70.1 s, 9 s at 0.85). The raw 0.80 window has J/tok 0.0311 (the slide shows a dash).

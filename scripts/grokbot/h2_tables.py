@@ -11,7 +11,7 @@ for r in rows:
     for k in ("E", "dur", "jt", "P", "dE", "dDur", "dJt", "dP"):
         r[k] = float(r[k])
     R[(r["tree"], r["arm"], r["case"])] = r
-REF = [("h1_fb10", [(f"grokbot_h1f_{server}", "h1_fb10")])] + {
+REF = [("h1_fb10", [(f"grokbot_h1f_{server}", "h1_fb10"), (f"grokbot_h1lb_{server}", "h1_fb10")])] + {
     "apl18": [("sustrel_90", [("grokbot_c4", "sustrel_90"), ("grokbot_c5", "sustrel_90")])],
     "des02": [("sustrel_90", [("grokbot_d3", "sustrel_90"), ("grokbot_d4", "sustrel_90")])],
     "apl11": [],
