@@ -1,0 +1,2 @@
+h2_5 flydvfs FLYDVFS_POLICY=h2,FLYDVFS_SIGNAL=auto,FLYDVFS_H2_SLOW=0.05,FLYDVFS_MEASURE_S=3 /code/snap_h2 --delay 40 --cap-window 1
+h2_3 flydvfs FLYDVFS_POLICY=h2,FLYDVFS_SIGNAL=auto,FLYDVFS_H2_SLOW=0.03,FLYDVFS_MEASURE_S=3 /code/snap_h2 --delay 40 --cap-window 1

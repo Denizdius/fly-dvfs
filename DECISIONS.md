@@ -284,3 +284,24 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - apl11 (A100, 14 shapes): h1_obs +0.2 / +0.4 (one outlier: alpaca b32 +4.8 / +6.0, single rep); h1_fb -9.2 / +3.4; h1_fb10 -12.2 / +4.7. CUPTI orig newest -5.9 / +3.1, two_level -7.1 / +3.9. No static sustrel run exists on apl11, so no static reference. Winner among available: h1_fb10. Switch latency is far shorter on the A100 (down 42-73 / up 100 ms); switches h1_fb mean 74 (10-258); first step 49.6-59.4 s.
 - Overall: the hook + feedback observer is free on all three cards (+0.2 to +0.7 %); hook delivered every step (0 seq gaps in ~1.1 M msgs). Feedback control saves 6-21 % energy at +2-5 % time, but does not beat a well-chosen static cap where one exists (5090, 4070 Ti); it adapts per card without tuning and beats the original CUPTI mapping on the A100 and on the 5090 trade-off. Causes: 20-40 % of control time at the unlocked reference, +-10 % J/token window noise, short runs.
 - Next step: improved hook mapping (use the hook's step contents to predict a level directly per bucket, seeded from a per-card sustained-clock prior instead of starting unlocked; fewer reference refreshes; per-step instead of per-window attribution) and a --signal flag to choose the control signal (hook / launch-counter / GPM on the 5090 / CUPTI duty-cycled) so the same controller can be compared across signals. Also rerun the apl18 longbench shapes with a cached LongBench zip, and add one static sustrel_90 run on apl11 if Deniz wants an A100 static reference.
+
+## 2026-11-18 10:22 CET — apl18 longbench rerun (h1lb_apl18): fix the LongBench cache, rerun the 21 failed runs
+- Reason: all 21 longbench runs of h1f_apl18 (7 shapes x h1_obs/h1_fb/h1_fb10) exited 1: the HF download at 20:16 CET was truncated (cached data.zip 20,625,785 B instead of 113,932,529 B) and reused by every later run in that container.
+- Fix: broken cache deleted (container grokbot_h1f_apl18 removed; its results/logs are on my_volume). Fresh THUDM/LongBench data.zip downloaded on apl18 into my_volume /data/fly-dvfs-grokbot/cache/longbench/data.zip: 113,932,529 B, 35 members, zipfile.testzip OK, sha256 cb45b11a...7f64 = identical to des02's working copy. campaign_h1.sh now seeds this zip into every container (was des02-only) and prints its sha256.
+- Run: chain_h1.sh h1lb_apl18 (setsid nohup; waits for no container + no GPU process, 2 checks 60 s apart) -> grokbot_h1lb_apl18, arms_h1lb.txt (= h1f's arms.txt, snap_h1, same settings), cases_h1lb.txt (7 longbench shapes), 1 rep, no baselines (stored compare_20261111 baselines). GPU idle before start (no containers).
+
+## 2026-11-18 10:31 CET — snap_h2 built (model-based controller, --signal hook|gpm|cupti|auto)
+- Design: per-step compute share from the vLLM hook (48-byte msg now adds waiting/running), step-time model
+  t(r)=c0+c1/r+a*Wm+b*Wc/r and power P=p0+p1*r^2, fitted at start by calibration on the real workload
+  (levels 0.75/0.85/0.95/1.0 x 1.5 s, switch latency measured on the first down/up switch), refined online
+  (ridge toward the calibration fit, forgetting 0.995). Clock = argmin P(r)t(r)+lambda*t(r); lambda tracks the
+  slowdown target. No unlocked reference refreshes. Horizon max(0.5 s,1.5x latency), dwell >= latency, hysteresis 0.03,
+  prefill lead when requests wait. GPM (5090 only) multiplies the hook estimate by kappa in [0.7,1.3]. cupti = warned, comparison only.
+- Sanity apl11 (A100, alpaca b64, 512 samples, SLOW 0.05): ran clean; calibration 24 windows, latency 44.5/63.8 ms,
+  fit c0=c1=0, a=1.40e-3, b=7.09e-5 (decode s~0.65-0.74), P=33+264r^2; GPM unsupported (expected).
+  Problem: lambda started at 0.3 -> clock to 0.65 -> predicted slowdown 0.29 -> integral windup to lambda 8.4,
+  83.6 % of time at r=1, only 9 switches (mean r 0.959).
+- Fix: lambda initialised by bisection so the calibration windows' predicted slowdown equals the target; online
+  update on a 20 s EWMA of the predicted slowdown (cumulative joins after 30 s), per-window step clamped to +-5 %, gain 2.
+- Next: smoke on apl11 + des02 (alpaca b8/b64/b256, longbench b64; arms h2_5 SLOW 0.05, h2_3 SLOW 0.03, signal auto,
+  1 rep) vs stored baselines / sustrel_90 / h1_fb10. apl18 not used (h1 longbench rerun running there).
