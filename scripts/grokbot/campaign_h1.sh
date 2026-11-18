@@ -37,6 +37,9 @@ PY
 mkdir -p /root/.cache/tokenpowerbench/longbench
 [ -s /data/fly-dvfs-grokbot/cache/longbench/data.zip ] && cp /data/fly-dvfs-grokbot/cache/longbench/data.zip /root/.cache/tokenpowerbench/longbench/data.zip
 fi
+# grokbot 2026-11-18: seed the verified LongBench zip on every server (apl18 h1f lost all longbench runs to a failed HF download)
+mkdir -p /root/.cache/tokenpowerbench/longbench
+if [ -s /data/fly-dvfs-grokbot/cache/longbench/data.zip ]; then cp /data/fly-dvfs-grokbot/cache/longbench/data.zip /root/.cache/tokenpowerbench/longbench/data.zip; sha256sum /root/.cache/tokenpowerbench/longbench/data.zip; fi
 set +u; source "$SRC/TokenPowerBench/.venv/bin/activate"; set -u
 export PYTHONUNBUFFERED=1 CUDA_VISIBLE_DEVICES=0 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 mkdir -p /data/fly-dvfs-grokbot/work; cd /data/fly-dvfs-grokbot/work

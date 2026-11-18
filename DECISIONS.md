@@ -306,7 +306,7 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - Next: smoke on apl11 + des02 (alpaca b8/b64/b256, longbench b64; arms h2_5 SLOW 0.05, h2_3 SLOW 0.03, signal auto,
   1 rep) vs stored baselines / sustrel_90 / h1_fb10. apl18 not used (h1 longbench rerun running there).
 
-## 2026-11-18 12:30 CET — h1 longbench rerun done; h2 smoke result; h2b fix; next = h2b smoke on all 3
+## 2026-11-18 12:18 CET — h1 longbench rerun done; h2 smoke result; h2b fix; next = h2b smoke on all 3
 - Checks: h1lb_apl18 22/22 runs exit 0 (7 longbench shapes x 3 arms + warm-up); h2s_apl11 9/9, h2s_des02 9/9 exit 0.
   All GPUs idle, power limits at default (apl18 600 W, des02 285 W, apl11 300 W), SM clocks idle (no lock).
 - 5090 h1 merged 14 shapes vs stored baseline (dE/dJt/dDur/dP): h1_obs +0.4/+0.5/-0.0/+0.4, h1_fb -8.1/-8.1/+4.1/-11.6,
