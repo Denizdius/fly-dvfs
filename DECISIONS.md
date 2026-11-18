@@ -305,3 +305,24 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   update on a 20 s EWMA of the predicted slowdown (cumulative joins after 30 s), per-window step clamped to +-5 %, gain 2.
 - Next: smoke on apl11 + des02 (alpaca b8/b64/b256, longbench b64; arms h2_5 SLOW 0.05, h2_3 SLOW 0.03, signal auto,
   1 rep) vs stored baselines / sustrel_90 / h1_fb10. apl18 not used (h1 longbench rerun running there).
+
+## 2026-11-18 12:30 CET — h1 longbench rerun done; h2 smoke result; h2b fix; next = h2b smoke on all 3
+- Checks: h1lb_apl18 22/22 runs exit 0 (7 longbench shapes x 3 arms + warm-up); h2s_apl11 9/9, h2s_des02 9/9 exit 0.
+  All GPUs idle, power limits at default (apl18 600 W, des02 285 W, apl11 300 W), SM clocks idle (no lock).
+- 5090 h1 merged 14 shapes vs stored baseline (dE/dJt/dDur/dP): h1_obs +0.4/+0.5/-0.0/+0.4, h1_fb -8.1/-8.1/+4.1/-11.6,
+  h1_fb10 -10.6/-10.5/+6.0/-15.4. Longbench-only: h1_fb -10.1/+6.1, h1_fb10 -13.1/+8.5 (dE/dDur). sustrel_90 on its 7 shapes
+  -15.8/+5.7 vs h1_fb10 -9.3/+4.9 on the same shapes -> static 90 % still wins on the 5090.
+- h2 smoke (mean of 4 shapes, dE/dDur): apl11 h2_5 -11.9/+4.7, h2_3 -8.7/+4.1, h1_fb10 -14.3/+5.5 (CUPTI newest -5.3/+2.8);
+  des02 h2_5 -26.0/+6.6, h2_3 -17.1/+2.0, h1_fb10 -20.7/+3.5, sustrel_90 -21.4/+2.2.
+  Alpaca good: des02 h2_3 b64 -22.6/+1.1 vs sustrel_90 -20.6/+0.9, b8 -31.6/+3.0 vs -22.0/+1.0; apl11 h2_5 b64/b256 beat h1_fb10 per % slowdown.
+  Broken: (1) longbench calibration got 0/3/13/17 valid windows (0.25 s windows with <2 long prefill steps rejected) ->
+  des02 h2_3 longbench model all-zero -> stuck at r=1 (+0.7 % E); des02 h2_5 power fit -16354+16678 r^2.
+  (2) Slowdown under-predicted on longbench (apl11 pred 5 % vs measured +10.7/+12.3 %; des02 +12.5 %): the model had no
+  context-dependent compute term. (3) des02 b256: prefill lead fired whenever requests waited (KV full) -> 38-50 % time at r=1.
+- Fix h2b: 5th feature (ctx/C0)/r (attention compute); read windows extend until >= 3 steps (max 2 s); calibration holds each level
+  until >= 4 valid windows (max 4x hold); calibration validity check (>= 8 windows, p0 >= 0, p1 > 0) else per-card prior
+  (/data/fly-dvfs-grokbot/h2_priors/<gpu>.json, saved from valid calibrations) or generic; online power fits with p1 <= 0 rejected;
+  prefill lead only when running < max running seen (free slots).
+- Next (one rep, new arms only, stored baselines reused): h2b smoke (h2b_5, h2b_3; alpaca b8/b64/b256, longbench b64) on apl11,
+  des02 and apl18 (5090 with GPM, apl18 now free), detached via chain_h1.sh. Full 14-shape campaign only if h2b holds the slowdown
+  target on longbench and beats static 90 % on des02/apl18.

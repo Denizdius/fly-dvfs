@@ -148,6 +148,8 @@ def h2_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, output_d
     lam = float(env("FLYDVFS_H2_LAMBDA0", "0.3"))
     lam_gain = float(env("FLYDVFS_H2_LAMBDA_GAIN", "2.0"))
     hyst = float(env("FLYDVFS_H2_HYST", "0.03"))
+    win_max = float(env("FLYDVFS_H2_WIN_MAX", "2.0"))
+    cal_min_windows = int(env("FLYDVFS_H2_CAL_MIN", "4"))
     summary: dict = {"signal": signal, "observe": observe, "slow_target": slow_target, "win_s": win, "c0": c0}
     if signal == "cupti":
         print("[flydvfs] h2 WARNING: --signal cupti arms CUPTI PM sampling, which costs +10-20 % energy "
@@ -227,11 +229,12 @@ def h2_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, output_d
         reqs = sum(m[4] for m in msgs)
         ctx = sum(m[5] for m in msgs) / n
         wm = 1.0 + ctx / c0
-        waiting = max((m[6] for m in msgs), default=0)
-        return {"n": n, "busy": busy, "step_t": busy / n, "Wc": T, "Wm": wm, "tokens": sum(m[2] for m in msgs),
+        waiting = max((m[6] for m in msgs), default=0) if len(msgs[0]) > 6 else 0
+        running = max((m[7] for m in msgs), default=0) if len(msgs[0]) > 7 else 0
+        return {"running": running, "n": n, "busy": busy, "step_t": busy / n, "Wc": T, "Wm": wm, "tokens": sum(m[2] for m in msgs),
                 "reqs": reqs / n, "ctx": ctx, "waiting": waiting}
 
-    tmodel = RidgeModel(4, forget=float(env("FLYDVFS_H2_FORGET", "0.995")), prior_w=float(env("FLYDVFS_H2_PRIOR", "0.5")))
+    tmodel = RidgeModel(5, forget=float(env("FLYDVFS_H2_FORGET", "0.995")), prior_w=float(env("FLYDVFS_H2_PRIOR", "0.5")))
     pmodel = RidgeModel(2, forget=float(env("FLYDVFS_H2_FORGET", "0.995")), prior_w=float(env("FLYDVFS_H2_PRIOR", "0.5")))
     log = (output_dir / "h2_decisions.csv").open("w")
     log.write("t,phase,r_target,r_meas,step_t,Wc,Wm,reqs,ctx,waiting,s_hook,s_ext,s_plan,lambda,pred_slow,cum_slow,power_w,energy_j,tokens,jpt\n")
@@ -240,24 +243,30 @@ def h2_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, output_d
         with nvml_lock:
             e0 = nvml.total_energy_mj(gpu)
         t0, tt0 = time.monotonic(), trace.now()
-        time.sleep(dt)
+        msgs = []
+        while True:
+            time.sleep(dt)
+            if hook is not None:
+                msgs += [m for m in hook.take() if m[0] >= t0]
+            if hook is None or len(msgs) >= 3 or time.monotonic() - t0 >= win_max or process.poll() is not None:
+                break
         with nvml_lock:
             e1 = nvml.total_energy_mj(gpu)
         t1, tt1 = time.monotonic(), trace.now()
-        msgs = [m for m in hook.take() if t0 <= m[0] <= t1] if hook is not None else []
         return t0, t1, tt0, tt1, (e1 - e0) / 1000.0, msgs
 
     def learn(f, rm, power):
         if f is None or rm is None or f["busy"] < 0.7 * win:
             return False
-        tmodel.add([1.0, 1.0 / rm, f["Wm"], f["Wc"] / rm], f["step_t"])
+        tmodel.add([1.0, 1.0 / rm, f["Wm"], f["Wc"] / rm, (f["Wm"] - 1.0) / rm], f["step_t"])
         pmodel.add([1.0, rm * rm], power)
         return True
 
     def s_of(f, w):
-        c0_, c1, a, b = w
-        den = c0_ + c1 + a * f["Wm"] + b * f["Wc"]
-        return 0.5 if den <= 0 else (c1 + b * f["Wc"]) / den
+        c0_, c1, a, b, d = w
+        att = d * (f["Wm"] - 1.0)
+        den = c0_ + c1 + a * f["Wm"] + b * f["Wc"] + att
+        return 0.5 if den <= 0 else (c1 + b * f["Wc"] + att) / den
 
     # 3) calibration: try levels on the real workload
     cal_feats = []
@@ -288,20 +297,46 @@ def h2_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, output_d
                     time.sleep(0.005)
                 cal["latency_up_ms"] = round(1000 * (time.monotonic() - tsw), 1)
             end = time.monotonic() + cal_hold
-            while time.monotonic() < end and process.poll() is None:
+            hard_end = time.monotonic() + 4 * cal_hold
+            n_lv = cal["windows"]
+            while process.poll() is None and (time.monotonic() < end or
+                                              (cal["windows"] - n_lv < cal_min_windows and time.monotonic() < hard_end)):
                 t0, t1, tt0, tt1, ej, msgs = read_window(win)
                 f = window_features(msgs) if use_hook else None
                 rm = r_measured(tt0, tt1)
                 p = ej / max(1e-6, t1 - t0)
                 if learn(f, rm, p):
                     cal["windows"] += 1
-                    cal_feats.append(f)
+                    f["power"] = p; cal_feats.append(f)
                 if f:
                     log.write(f"{trace.now():.2f},cal,{lv},{rm or 0:.3f},{f['step_t']:.5f},{f['Wc']:.1f},{f['Wm']:.3f},{f['reqs']:.1f},"
                               f"{f['ctx']:.0f},{f['waiting']},,,,,,,{p:.1f},{ej:.2f},{f['tokens']},{ej / max(1, f['tokens']):.5f}\n")
     w_t = tmodel.solve(); w_p = pmodel.solve(nonneg=False)
+    prior_path = Path(env("FLYDVFS_H2_PRIOR_DIR", "/data/fly-dvfs-grokbot/h2_priors")) / (
+        "".join(ch if ch.isalnum() else "_" for ch in str(getattr(device, "name", "gpu"))) + ".json")
+    valid = cal["windows"] >= 8 and w_p[1] > 0 and w_p[0] >= 0 and float(np.sum(w_t)) > 0
+    cal["valid"] = bool(valid)
+    if valid:
+        try:
+            prior_path.parent.mkdir(parents=True, exist_ok=True)
+            prior_path.write_text(json.dumps({"p_rel": float(w_p[0] / (w_p[0] + w_p[1]))}) + "\n")
+        except Exception:
+            pass
+    else:
+        # per-card prior (relative power split from an earlier valid calibration) or generic; time model:
+        # constant compute share 0.6 at the mean step time seen so far
+        p_rel = 0.15
+        try:
+            p_rel = float(json.loads(prior_path.read_text())["p_rel"]); cal["prior"] = str(prior_path)
+        except Exception:
+            cal["prior"] = "generic"
+        pbar = max(1.0, float(np.mean([fc.get("power", 100.0) for fc in cal_feats])) if cal_feats else 100.0)
+        w_p = np.array([p_rel * pbar, (1 - p_rel) * pbar])
+        st_ = float(np.mean([fc["step_t"] for fc in cal_feats])) if cal_feats else 0.05
+        w_t = np.array([0.4 * st_, 0.6 * st_, 0.0, 0.0, 0.0])
+        print(f"[flydvfs] h2 calibration invalid ({cal['windows']} windows) -> prior {cal['prior']}", flush=True)
     tmodel.w0 = w_t.copy(); pmodel.w0 = w_p.copy()
-    cal.update({"t_model_c0_c1_a_b": [float(x) for x in w_t], "p_model_p0_p1": [float(x) for x in w_p]})
+    cal.update({"t_model_c0_c1_a_b_d": [float(x) for x in w_t], "p_model_p0_p1": [float(x) for x in w_p]})
     summary["calibration"] = cal
     print(f"[flydvfs] h2 calibration {json.dumps(cal)}", flush=True)
     latency = max(cal["latency_down_ms"] or 500, cal["latency_up_ms"] or 500) / 1000.0
@@ -339,6 +374,7 @@ def h2_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, output_d
     print(f"[flydvfs] h2 lambda_init {lam:.4f} from {len(cal_feats)} calibration windows", flush=True)
     ewma_pred = slow_target
     ewma_tau = float(env("FLYDVFS_H2_EWMA_S", "20"))
+    run_max = 0
     recent: deque = deque()
     cum_pred = cum_dur = 0.0
     kappa = 1.0
@@ -353,7 +389,9 @@ def h2_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, output_d
         if f is not None:
             learn(f, rm, p)
         if f is not None:
-            w_t = tmodel.solve(); w_p = pmodel.solve(nonneg=False)
+            w_t = tmodel.solve(); w_p_new = pmodel.solve(nonneg=False)
+            if w_p_new[1] > 0 and w_p_new[0] >= 0:
+                w_p = w_p_new
         s_hook = s_of(f, w_t) if f is not None else None
         s_ext = None
         if gpm is not None:
@@ -382,7 +420,9 @@ def h2_loop(process, nvml, nvml_lock, gpu, device, trace, cap, delay_s, output_d
             recent.popleft()
         wsum = sum(x[2] for x in recent) or 1.0
         s_plan = sum(x[1] * x[2] for x in recent) / wsum
-        if f is not None and f["waiting"] > 0:  # prefill of waiting requests is next: lead upward
+        if f is not None:
+            run_max = max(run_max, f["running"])
+        if f is not None and f["waiting"] > 0 and f["running"] < run_max:  # free slots + waiting: prefill next, lead upward
             fp = dict(f); fp["Wc"] = max(f["Wc"], float(env("FLYDVFS_H2_PREFILL_TOK", "2048")))
             s_plan = max(s_plan, s_of(fp, w_t))
         # predicted slowdown of the current clock on this window, budget tracking via lambda
