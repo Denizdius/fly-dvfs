@@ -1,0 +1,132 @@
+h1_fb   2B_alpaca_b128_o500      r1 start=49.73s sust=2902 switches=12 lat_down/up=642.5/499.6ms hook_msgs=4036 gaps=0
+     time@level={'1.0': 9.1, '0.95': 4.0, '0.9': 3.0, '0.85': 9.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+     Db2c0    win=  11 n=[5, 2, 3, 1, 0, 0, 0] jpt=[0.03021, 0.02947, 0.02513, 0.02564, None, None, None]
+     Mb2c0    win=   6 n=[4, 2, 0, 0, 0, 0, 0] jpt=[0.02802, 0.02396, None, None, None, None, None]
+h1_fb   2B_alpaca_b16_o500       r1 start=49.53s sust=2902 switches=30 lat_down/up=834.6/499.9ms hook_msgs=32084 gaps=0
+     time@level={'1.0': 19.1, '0.95': 55.3, '0.9': 29.2, '0.85': 2.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+     Db0c0    win=  96 n=[19, 46, 29, 2, 0, 0, 0] jpt=[0.09287, 0.07947, 0.08195, 0.08299, None, None, None]
+     Mb0c0    win=   1 n=[0, 1, 0, 0, 0, 0, 0] jpt=[None, 0.07999, None, None, None, None, None]
+h1_fb   2B_alpaca_b256_o2000     r1 start=49.43s sust=2887 switches=19 lat_down/up=414.5/501.1ms hook_msgs=8029 gaps=0
+     time@level={'1.0': 39.2, '0.95': 11.1, '0.9': 20.1, '0.85': 3.0, '0.8': 2.0, '0.75': 0.0, '0.7': 0.0}
+     Db2c0    win=  35 n=[33, 2, 0, 0, 0, 0, 0] jpt=[0.03033, 0.02729, None, None, None, None, None]
+     Db2c1    win=  29 n=[5, 8, 11, 3, 2, 0, 0] jpt=[0.03522, 0.03202, 0.0301, 0.02783, 0.02833, None, None]
+     Mb2c1    win=   2 n=[1, 0, 1, 0, 0, 0, 0] jpt=[0.02714, None, 0.0225, None, None, None, None]
+     Mb2c0    win=   1 n=[0, 1, 0, 0, 0, 0, 0] jpt=[None, 0.02008, None, None, None, None, None]
+h1_fb   2B_alpaca_b256_o500      r1 start=48.99s sust=2887 switches=9 lat_down/up=871.4/499.9ms hook_msgs=2028 gaps=0
+     time@level={'1.0': 14.1, '0.95': 6.0, '0.9': 3.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+     Db2c0    win=  12 n=[4, 6, 2, 0, 0, 0, 0] jpt=[0.02582, 0.02427, 0.0221, None, None, None, None]
+     Mb2c0    win=   3 n=[2, 0, 1, 0, 0, 0, 0] jpt=[0.02172, None, 0.01762, None, None, None, None]
+h1_fb   2B_alpaca_b32_o500       r1 start=49.07s sust=2902 switches=16 lat_down/up=773.9/500.1ms hook_msgs=16053 gaps=0
+     time@level={'1.0': 29.1, '0.95': 28.2, '0.9': 3.0, '0.85': 2.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+     Db1c0    win=  51 n=[19, 27, 3, 2, 0, 0, 0] jpt=[0.0548, 0.05586, 0.05023, 0.04561, None, None, None]
+     Mb1c0    win=   2 n=[1, 1, 0, 0, 0, 0, 0] jpt=[0.05445, 0.05168, None, None, None, None, None]
+h1_fb   2B_alpaca_b64_o500       r1 start=49.33s sust=2902 switches=14 lat_down/up=592.6/499.8ms hook_msgs=8037 gaps=0
+     time@level={'1.0': 7.0, '0.95': 23.1, '0.9': 4.0, '0.85': 2.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+     Db1c0    win=  24 n=[7, 12, 3, 2, 0, 0, 0] jpt=[0.04023, 0.03606, 0.03383, 0.03113, None, None, None]
+     Mb1c0    win=   4 n=[0, 3, 1, 0, 0, 0, 0] jpt=[None, 0.03412, 0.03294, None, None, None, None]
+h1_fb   2B_alpaca_b8_o500        r1 start=49.76s sust=2902 switches=64 lat_down/up=582.4/499.7ms hook_msgs=64148 gaps=0
+     time@level={'1.0': 73.4, '0.95': 22.1, '0.9': 68.4, '0.85': 6.0, '0.8': 24.2, '0.75': 5.0, '0.7': 2.0}
+     Db0c0    win= 184 n=[61, 22, 64, 6, 24, 5, 2] jpt=[0.15748, 0.14879, 0.12873, 0.14774, 0.14599, 0.13352, 0.14329]
+     Mb0c0    win=   7 n=[3, 0, 4, 0, 0, 0, 0] jpt=[0.14756, None, 0.1495, None, None, None, None]
+h1_fb   2B_longbench_b128_o500   r1 start=2.11s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb   2B_longbench_b16_o500    r1 start=2.07s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb   2B_longbench_b256_o2000  r1 start=2.07s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb   2B_longbench_b256_o500   r1 start=2.07s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb   2B_longbench_b32_o500    r1 start=2.09s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb   2B_longbench_b64_o500    r1 start=2.09s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb   2B_longbench_b8_o500     r1 start=2.09s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb10 2B_alpaca_b128_o500      r1 start=49.17s sust=2902 switches=9 lat_down/up=744.8/500.8ms hook_msgs=4036 gaps=0
+     time@level={'1.0': 8.0, '0.95': 8.0, '0.9': 11.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+     Db2c0    win=  15 n=[7, 6, 2, 0, 0, 0, 0] jpt=[0.02978, 0.02896, 0.026, None, None, None, None]
+     Mb2c0    win=   3 n=[1, 2, 0, 0, 0, 0, 0] jpt=[0.03248, 0.02521, None, None, None, None, None]
+h1_fb10 2B_alpaca_b16_o500       r1 start=49.25s sust=2902 switches=22 lat_down/up=597.8/499.9ms hook_msgs=32084 gaps=0
+     time@level={'1.0': 14.1, '0.95': 18.1, '0.9': 75.4, '0.85': 2.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+     Db0c0    win= 101 n=[14, 18, 67, 2, 0, 0, 0] jpt=[0.0915, 0.08211, 0.07921, 0.08098, None, None, None]
+h1_fb10 2B_alpaca_b256_o2000     r1 start=49.13s sust=2887 switches=22 lat_down/up=514.8/501.3ms hook_msgs=8030 gaps=0
+     time@level={'1.0': 37.2, '0.95': 26.1, '0.9': 8.0, '0.85': 3.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+     Db2c0    win=  35 n=[26, 7, 2, 0, 0, 0, 0] jpt=[0.02909, 0.02883, 0.02562, None, None, None, None]
+     Db2c1    win=  28 n=[11, 9, 5, 3, 0, 0, 0] jpt=[0.03486, 0.03316, 0.0299, 0.0274, None, None, None]
+     Mb2c0    win=   1 n=[0, 0, 1, 0, 0, 0, 0] jpt=[None, None, 0.01962, None, None, None, None]
+     Mb2c1    win=   1 n=[0, 1, 0, 0, 0, 0, 0] jpt=[None, 0.02383, None, None, None, None, None]
+h1_fb10 2B_alpaca_b256_o500      r1 start=49.03s sust=2887 switches=8 lat_down/up=370.4/499.2ms hook_msgs=2029 gaps=0
+     time@level={'1.0': 14.1, '0.95': 8.0, '0.9': 2.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+     Db2c0    win=  12 n=[2, 8, 2, 0, 0, 0, 0] jpt=[0.02466, 0.02484, 0.0216, None, None, None, None]
+     Mb2c0    win=   3 n=[3, 0, 0, 0, 0, 0, 0] jpt=[0.0225, None, None, None, None, None, None]
+h1_fb10 2B_alpaca_b32_o500       r1 start=50.27s sust=2902 switches=21 lat_down/up=600.8/500.3ms hook_msgs=16053 gaps=0
+     time@level={'1.0': 13.1, '0.95': 9.1, '0.9': 6.0, '0.85': 29.1, '0.8': 5.0, '0.75': 0.0, '0.7': 0.0}
+     Db1c0    win=  51 n=[12, 9, 6, 20, 4, 0, 0] jpt=[0.05908, 0.05723, 0.05171, 0.04601, 0.04749, None, None]
+     Mb1c0    win=   3 n=[1, 0, 0, 1, 1, 0, 0] jpt=[0.05714, None, None, 0.04983, 0.04169, None, None]
+h1_fb10 2B_alpaca_b64_o500       r1 start=49.27s sust=2902 switches=17 lat_down/up=628.3/500.2ms hook_msgs=8037 gaps=0
+     time@level={'1.0': 7.0, '0.95': 3.0, '0.9': 14.1, '0.85': 8.0, '0.8': 4.0, '0.75': 0.0, '0.7': 0.0}
+     Db1c0    win=  23 n=[7, 2, 6, 6, 2, 0, 0] jpt=[0.03983, 0.03702, 0.03309, 0.03359, 0.03032, None, None]
+     Mb1c0    win=   5 n=[0, 1, 0, 2, 2, 0, 0] jpt=[None, 0.03341, None, 0.0306, 0.03033, None, None]
+h1_fb10 2B_alpaca_b8_o500        r1 start=49.02s sust=2910 switches=71 lat_down/up=858.7/500.1ms hook_msgs=64148 gaps=0
+     time@level={'1.0': 34.2, '0.95': 37.2, '0.9': 41.3, '0.85': 8.1, '0.8': 42.3, '0.75': 37.3, '0.7': 3.0}
+     Db0c0    win= 182 n=[33, 34, 39, 8, 39, 27, 2] jpt=[0.18359, 0.17082, 0.18505, 0.14498, 0.12424, 0.12291, 0.14215]
+     Mb0c0    win=  11 n=[1, 3, 2, 0, 3, 1, 1] jpt=[0.15813, 0.14012, 0.12353, None, 0.12399, 0.11155, 0.16146]
+h1_fb10 2B_longbench_b128_o500   r1 start=2.07s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb10 2B_longbench_b16_o500    r1 start=2.09s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb10 2B_longbench_b256_o2000  r1 start=2.07s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb10 2B_longbench_b256_o500   r1 start=2.07s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb10 2B_longbench_b32_o500    r1 start=2.07s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb10 2B_longbench_b64_o500    r1 start=2.07s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_fb10 2B_longbench_b8_o500     r1 start=2.07s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_obs  2B_alpaca_b128_o500      r1 start=49.39s sust=2902 switches=11 lat_down/up=None/Nonems hook_msgs=4035 gaps=0
+     time@level={'1.0': 9.0, '0.95': 9.1, '0.9': 2.0, '0.85': 11.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+     Db2c0    win=  16 n=[5, 8, 2, 1, 0, 0, 0] jpt=[0.03109, 0.03026, 0.03105, 0.03136, None, None, None]
+     Mb2c0    win=   5 n=[3, 1, 0, 1, 0, 0, 0] jpt=[0.02817, 0.02732, None, 0.02664, None, None, None]
+     Mb1c0    win=   1 n=[1, 0, 0, 0, 0, 0, 0] jpt=[0.02885, None, None, None, None, None, None]
+h1_obs  2B_alpaca_b16_o500       r1 start=48.92s sust=2902 switches=41 lat_down/up=None/Nonems hook_msgs=32084 gaps=0
+     time@level={'1.0': 32.2, '0.95': 10.1, '0.9': 2.0, '0.85': 5.0, '0.8': 28.1, '0.75': 15.1, '0.7': 25.2}
+     Db0c0    win= 107 n=[32, 10, 2, 5, 18, 15, 25] jpt=[0.09264, 0.09328, 0.09432, 0.09093, 0.08304, 0.09014, 0.09372]
+     Mb0c0    win=   1 n=[0, 0, 0, 0, 1, 0, 0] jpt=[None, None, None, None, 0.08676, None, None]
+h1_obs  2B_alpaca_b256_o2000     r1 start=63.96s sust=2887 switches=28 lat_down/up=None/Nonems hook_msgs=8029 gaps=0
+     time@level={'1.0': 39.2, '0.95': 19.1, '0.9': 4.0, '0.85': 4.0, '0.8': 11.0, '0.75': 3.0, '0.7': 2.0}
+     Db2c0    win=  38 n=[32, 4, 2, 0, 0, 0, 0] jpt=[0.03045, 0.03051, 0.03035, None, None, None, None]
+     Db2c1    win=  32 n=[7, 13, 2, 3, 2, 3, 2] jpt=[0.03642, 0.03583, 0.03678, 0.03541, 0.03414, 0.03432, 0.03433]
+     Mb2c1    win=   2 n=[0, 1, 0, 1, 0, 0, 0] jpt=[None, 0.02985, None, 0.02926, None, None, None]
+     Mb2c0    win=   1 n=[0, 1, 0, 0, 0, 0, 0] jpt=[None, 0.02401, None, None, None, None, None]
+h1_obs  2B_alpaca_b256_o500      r1 start=49.57s sust=2887 switches=10 lat_down/up=None/Nonems hook_msgs=2028 gaps=0
+     time@level={'1.0': 17.1, '0.95': 8.0, '0.9': 2.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+     Db2c0    win=  16 n=[8, 6, 2, 0, 0, 0, 0] jpt=[0.0262, 0.02677, 0.02701, None, None, None, None]
+     Mb2c0    win=   3 n=[1, 2, 0, 0, 0, 0, 0] jpt=[0.02146, 0.02183, None, None, None, None, None]
+h1_obs  2B_alpaca_b32_o500       r1 start=49.89s sust=2902 switches=29 lat_down/up=None/Nonems hook_msgs=16052 gaps=0
+     time@level={'1.0': 12.1, '0.95': 16.1, '0.9': 7.0, '0.85': 14.1, '0.8': 8.0, '0.75': 10.1, '0.7': 2.0}
+     Db1c0    win=  56 n=[12, 7, 7, 13, 8, 7, 2] jpt=[0.05917, 0.05492, 0.05958, 0.0597, 0.05913, 0.06039, 0.05836]
+     Mb1c0    win=   4 n=[0, 0, 0, 1, 0, 3, 0] jpt=[None, None, None, 0.05281, None, 0.0588, None]
+h1_obs  2B_alpaca_b64_o500       r1 start=48.9s sust=2902 switches=21 lat_down/up=None/Nonems hook_msgs=8038 gaps=0
+     time@level={'1.0': 10.1, '0.95': 4.0, '0.9': 16.1, '0.85': 5.0, '0.8': 4.0, '0.75': 3.0, '0.7': 0.0}
+     Db1c0    win=  29 n=[9, 3, 7, 5, 3, 2, 0] jpt=[0.03989, 0.03917, 0.03881, 0.03919, 0.03971, 0.04096, None]
+     Mb1c0    win=   5 n=[1, 1, 1, 0, 1, 1, 0] jpt=[0.03757, 0.03919, 0.03718, None, 0.04385, 0.03821, None]
+h1_obs  2B_alpaca_b8_o500        r1 start=49.33s sust=2917 switches=71 lat_down/up=None/Nonems hook_msgs=64148 gaps=0
+     time@level={'1.0': 88.6, '0.95': 33.2, '0.9': 41.3, '0.85': 11.1, '0.8': 34.2, '0.75': 6.0, '0.7': 6.0}
+     Db0c0    win= 205 n=[86, 31, 32, 11, 33, 6, 6] jpt=[0.16461, 0.15911, 0.14995, 0.18945, 0.18342, 0.19077, 0.18363]
+     Mb0c0    win=   5 n=[2, 2, 0, 0, 1, 0, 0] jpt=[0.15431, 0.14047, None, None, 0.13754, None, None]
+h1_obs  2B_longbench_b128_o500   r1 start=2.11s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_obs  2B_longbench_b16_o500    r1 start=2.07s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_obs  2B_longbench_b256_o2000  r1 start=2.09s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_obs  2B_longbench_b256_o500   r1 start=2.09s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_obs  2B_longbench_b32_o500    r1 start=2.03s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_obs  2B_longbench_b64_o500    r1 start=2.07s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}
+h1_obs  2B_longbench_b8_o500     r1 start=112.91s sust=3105 switches=0 lat_down/up=None/Nonems hook_msgs=0 gaps=0
+     time@level={'1.0': 0.0, '0.95': 0.0, '0.9': 0.0, '0.85': 0.0, '0.8': 0.0, '0.75': 0.0, '0.7': 0.0}

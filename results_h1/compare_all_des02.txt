@@ -1,0 +1,36 @@
+tree/arm                                 mdl base         nC | core5:    dE%   dJt%  dDur%    dP% | all:  nC    dE%   dJt%  dDur%    dP%
+grokbot_d1/mem10251                      2B  server-orig   5 | core5:   +0.7   +0.6   +0.3   +0.4 | all:   5   +0.7   +0.6   +0.3   +0.4
+grokbot_d1/mem5001                       2B  server-orig   5 | core5:  +19.6  +19.4  +76.0  -31.7 | all:   5  +19.6  +19.4  +76.0  -31.7
+grokbot_d1/probe_edp                     2B  server-orig   3 | core5:  -10.7  -10.8   +1.4  -12.0* | all:   3  -10.7  -10.8   +1.4  -12.0
+grokbot_d1/rel2l_85                      2B  server-orig   3 | core5:  -20.0  -20.0   +2.3  -21.8* | all:   3  -20.0  -20.0   +2.3  -21.8
+grokbot_d1/rel2l_90                      2B  server-orig   3 | core5:  -14.5  -14.6   +1.4  -15.7* | all:   3  -14.5  -14.6   +1.4  -15.7
+grokbot_d1/sm2415                        2B  server-orig   3 | core5:  -27.7  -27.8   +2.6  -29.5* | all:   3  -27.7  -27.8   +2.6  -29.5
+grokbot_d1/sm2577                        2B  server-orig   3 | core5:  -22.5  -22.6   +1.7  -23.8* | all:   3  -22.5  -22.6   +1.7  -23.8
+grokbot_d2/probe_edp                     2B  server-orig   2 | core5:   -2.0   -2.4   +2.3   -4.2* | all:   2   -2.0   -2.4   +2.3   -4.2
+grokbot_d2/rel2l_85                      2B  server-orig   2 | core5:  -22.0  -22.2   +8.2  -27.9* | all:   2  -22.0  -22.2   +8.2  -27.9
+grokbot_d2/rel2l_90                      2B  server-orig   2 | core5:   -2.3   -2.7   +2.2   -3.9* | all:   2   -2.3   -2.7   +2.2   -3.9
+grokbot_d2/sm2415                        2B  server-orig   2 | core5:  -27.9  -27.9   +8.6  -33.6* | all:   2  -27.9  -27.9   +8.6  -33.6
+grokbot_d2/sm2577                        2B  server-orig   2 | core5:  -23.2  -23.1   +5.3  -27.0* | all:   2  -23.2  -23.1   +5.3  -27.0
+grokbot_d3/sustrel_85                    2B  server-orig   5 | core5:  -26.3  -26.2   +4.3  -29.2 | all:   5  -26.3  -26.2   +4.3  -29.2
+grokbot_d3/sustrel_90                    2B  server-orig   5 | core5:  -21.6  -21.6   +2.8  -23.7 | all:   5  -21.6  -21.6   +2.8  -23.7
+grokbot_d3/sustrel_obs                   2B  server-orig   5 | core5:   +1.4   +1.2   -0.4   +1.8 | all:   5   +1.4   +1.2   -0.4   +1.8
+grokbot_d4/sustrel_90                    2B  server-orig   0 | core5:    -      -      -      -  * | all:   9  -21.2  -20.8   +2.8  -23.3
+grokbot_dx1b/cupti_obs                   2B  own           1 | core5:  +11.0  +11.0   +0.1  +10.9* | all:   1  +11.0  +11.0   +0.1  +10.9
+grokbot_dx1b/cupti_pmoff                 2B  own           1 | core5:   -0.1   -0.1   +0.0   -0.1* | all:   1   -0.1   -0.1   +0.0   -0.1
+grokbot_g1/cupti_obs                     2B  server-orig   1 | core5:   +8.5   +8.5   -0.0   +8.5* | all:   1   +8.5   +8.5   -0.0   +8.5
+grokbot_g1/cupti_pmoff                   2B  server-orig   1 | core5:   -0.3   -0.3   -0.1   -0.2* | all:   1   -0.3   -0.3   -0.1   -0.2
+grokbot_h1f_des02/h1_fb                  2B  server-orig   5 | core5:  -16.4  -16.5   +3.3  -18.9 | all:  14  -17.2  -17.2   +2.8  -19.4
+grokbot_h1f_des02/h1_fb10                2B  server-orig   5 | core5:  -20.1  -20.1   +3.7  -22.9 | all:  14  -21.3  -21.3   +3.6  -24.1
+grokbot_h1f_des02/h1_obs                 2B  server-orig   5 | core5:   -0.1   -0.1   -0.0   -0.1 | all:  14   +0.2   +0.3   +0.2   -0.0
+grokbot_r1/m3                            2B  own           1 | core5:   +9.9   +9.9   +0.0   +9.9* | all:   1   +9.9   +9.9   +0.0   +9.9
+grokbot_r1/m_active                      2B  own           1 | core5:   +9.9   +9.9   +0.0   +9.9* | all:   1   +9.9   +9.9   +0.0   +9.9
+grokbot_r1/m_cand                        2B  own           1 | core5:  +10.3  +10.3   +0.0  +10.2* | all:   1  +10.3  +10.3   +0.0  +10.2
+grokbot_r1/m_dram                        2B  own           1 | core5:   +9.9   +9.9   -0.0   +9.9* | all:   1   +9.9   +9.9   -0.0   +9.9
+grokbot_r1/m_elapsed                     2B  own           1 | core5:   +9.9   +9.9   -0.1  +10.0* | all:   1   +9.9   +9.9   -0.1  +10.0
+orig/dvfs                                2B  own           5 | core5:  -23.5  -23.6   +4.9  -27.0 | all:  14  -23.9  -23.9   +4.3  -26.9
+orig/dvfs_agree2                         2B  own           5 | core5:  -18.6  -18.7   +5.6  -22.8 | all:  14  -16.8  -16.7   +4.6  -20.3
+orig/dvfs_agree2_check                   2B  own           1 | core5:  -18.7  -19.1   +8.1  -24.8* | all:   2  -16.8  -17.0   +6.1  -21.5
+orig/dvfs_cap                            2B  own           5 | core5:  -17.7  -17.9   +3.8  -20.7 | all:  14  -16.0  -16.0   +3.6  -18.9
+orig/dvfs_sampling                       2B  own           5 | core5:  -16.3  -16.4   +4.5  -19.9 | all:  14  -15.1  -15.1   +4.2  -18.5
+orig/dvfs_span_cuts                      2B  own           5 | core5:  -17.4  -17.6   +4.6  -21.1 | all:  14  -16.7  -16.6   +3.7  -19.7
+(* = core5 mean over fewer than 5 shapes)
