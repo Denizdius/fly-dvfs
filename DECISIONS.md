@@ -378,3 +378,24 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - Launch: ~/fly-dvfs-grokbot/q4b/chain_q4b.sh (setsid nohup, log ~/grokbot_logs/chain_q4b.log) waits until a non-smoke toggle run has
   logged "toggle test end", no container (except the download) and no GPU process for 2 checks 60 s apart; then host GPU reset in a
   privileged container (nvidia-smi -r, -rgc, -rmc), step A (grokbot_q4b_overhead), reset, step B (grokbot_q4b_full), final reset to 600 W.
+
+## 2026-11-19 02:04 CET — CUPTI PM sampling 5 s on / 5 s off toggle test (timeline evidence), all 3 GPUs
+- Why: Deniz wants direct evidence that PM sampling itself raises GPU power, with every CUPTI call on the same clock as the
+  power samples. The PyTorch profiler cannot see PM sampling and clashes with our subscriber (A100 MULTIPLE_SUBSCRIBERS), so not used.
+- Design (toggle/, new code only; Deniz's files untouched): toggler.cc = standalone single-threaded process with the bece6f9
+  sampler's calls/metrics (sm__cycles_active, sm__cycles_elapsed, dram__bytes), 64 MiB KEEP_OLDEST buffer, GPU-time 250 ms
+  trigger with SYSCLK fallback. Each ON phase: Enable, SetConfig, CounterDataImageInitialize, Start, decode every 20 ms for 5 s,
+  Stop, Disable; OFF 5 s. Every CUPTI call logged enter/exit with CLOCK_MONOTONIC + REALTIME ns (events.csv); external trace
+  with ltrace -f -tt -T -e cupti* (apt in container). nvml_logger.py: NVML every 20 ms (power usage, power avg/instant fields,
+  energy counter, SM/mem clocks, util, temp, fan, pstate, clock reasons). Standalone instead of CUDA_INJECTION64 so the idle
+  segment has no model process and vLLM stays uninstrumented; PM counters are device-wide.
+- Schedule per run: 20 s idle, no process (control) -> toggler starts: 20 s CUDA context only (control) -> 120 s idle
+  toggling (12 cycles) -> vLLM Qwen3.5-2B alpaca b64 o500 2048 prompts (toggling throughout) -> 40 s idle toggling -> stop ->
+  20 s idle no process. No clock or power-limit commands anywhere. One run per GPU.
+- Smoke (apl18, 30 s toggling, 3 cycles, ltrace on): start/stop/restart worked every cycle, 57 samples, ltrace 1204 lines.
+  Idle 5090: no process 5.3 W P8; context only ~8 W P8; PM sampling ON ~18.5 W at P8 (SM 202 / mem 405 MHz) after a ~2 s
+  P5 bump; back to ~8 W within ~1 s of Stop. Square wave visible.
+- Launched detached 02:02-02:03 CET: grokbot_tgl_apl18 (results_toggle/apl18_20261119_020240), grokbot_tgl_des02
+  (des02_20261119_020250, gpu-mem-util 0.80, TORCH_DIST_USE_NCCL2=0), grokbot_tgl_apl11 (apl11_20261119_020307).
+  Pre-checks: all GPUs idle, no compute apps; apl18 had grokbot_dl_qwen3_14b (hf download, no GPU use); apl11 had an idle
+  interactive container epic_wescoff (bash only, no GPU process) — watching for any GPU use by it.
