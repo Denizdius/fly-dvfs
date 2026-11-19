@@ -430,3 +430,15 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   100 ms, time.monotonic = harness clock) to every case of the campaign (both arms identical, negligible cost); analyze_q4b.py reports
   counter energy over the harness [start_time, end_time] window next to the power-integrated value. vLLM log confirms 14B can't fit:
   free 27.89/31.36 GiB at startup, 0.85 budget 26.65 GiB < 27.5 GiB 14B weights.
+
+## 2026-11-19 03:14 CET — q4b overhead result (Qwen3.5-4B, 5090) and campaign launch
+- Overhead (runs/overhead_20261119_010956, 02:09:57-03:11:29 CET, 14/14 exit 0; dummies alpaca/longbench b64 first). CUPTI PM sampling
+  at default 250 ms vs baseline, energy = integrated power.draw (harness), one rep:
+  alpaca b64 +19.6% E / +0.1% T / +19.6% P / +19.6% J/tok; b128 +15.2/-0.5/+15.7/+15.5; b256 +15.8/+0.6/+15.1/+15.5;
+  longbench b64 +8.6/+1.9/+6.6/+8.6; b128 +6.0/+0.3/+5.6/+6.5; b256 +5.1/+0.2/+4.9/+5.9. Mean +11.7% E, +0.4% T, +11.3% P, +11.9% J/tok.
+  Alpaca mean +16.9% (2B campaign: ~+14%); longbench smaller (+5..9%), it already runs near the 600 W limit (baseline 557-569 W,
+  b256 CUPTI arm hit 600 W), so the PM-sampling power add is clipped by the power cap.
+- Host full GPU reset (nvidia-smi -r in a privileged container) is refused on apl18 ("In use by another client", persistence/monitor);
+  clock reset -rgc/-rmc/pm 1 succeeded, and the campaign does the old reset_gpu (-rgc/-rmc/pm 1/NVML unlock) before/after every case.
+- Campaign grokbot_q4b_full started 03:11:32 CET (bece6f9 as-is, --delay 40 --cap-window 1, default 250 ms, one run, 28 cases + 2 dummies),
+  energy-counter logger active. ETA ~2.5-3.5 h (alpaca ~1-3 min/case, longbench ~6-8 min/case, b8 longer) -> ~06:00-06:45 CET.
