@@ -470,3 +470,15 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   whole toggle run; 2048 vs 1024 prompts, des02 gpu-mem-util 0.80 vs 0.85, so whole-run E/duration not comparable, J/tok and tok/s are).
   Figures regenerated (red = each PM-on window from sampler Start/Stop; dashed = off-window mean; y = card limits from nvidia-smi:
   600 W / 366 W max (285 enforced) / 300 W). tex/on_off_test.tex/.pdf (13 pages) with step CIs, controls, per-cycle appendix.
+
+## 2026-11-19 10:55 CET — export cupti_profiling_qwen3_2b (Nov 18 Kineto profiler runs, Qwen3.5-2B; read-only, no GPU runs)
+- Layout approved by Deniz (arm then GPU): scripts/{baseline,cupti_pm_250ms}/{apl18_rtx5090,des02_rtx4070ti,apl11_a100}/ (exact copies,
+  no 'original_' prefix, no src/ in baseline; cupti_pm_250ms has the bece6f9 sampler src/), results/{baseline,cupti_pm_250ms}/{gpu}/<shape>/
+  with the per-GPU status/log extract (campaign_status_profiler_<arm>.txt, campaign_status_full.txt, campaign_log_extract.txt) in each
+  results/<arm>/<gpu>/. One alpaca_b256 .pt.trace.json.gz per GPU/arm included; all other traces listed in results/TRACE_INDEX.txt.
+  run_profile.sh = single entry point (ARM DATASET BATCH GPU RESULTS_DIR) + profile_case.sh (container side); README has prerequisites,
+  one-command usage, outputs, Perfetto (ui.perfetto.dev) / chrome://tracing note, caveats (Kineto does not see PM sampling;
+  CUPTI_ERROR_MULTIPLE_SUBSCRIBERS_NOT_SUPPORTED on A100 -> A100 cupti_pm_250ms trace has no GPU kernels). bash -n ok.
+- Paths: ~/cupti_profiling_qwen3_2b/ (534 files, 166 MB) and ~/cupti_profiling_qwen3_2b.zip
+  (103257257 B, md5 8d3b2adc57030f44183677ca320a085b, matches box copy /workspace/cupti_profiling_qwen3_2b.zip; per-file md5 list identical).
+  Package itself not committed (traces too large); only this log entry.
