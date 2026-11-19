@@ -349,3 +349,32 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   decides on the bucket EWMA (fb_summary Db1c0): J/tok 1.00 0.03809, 0.95 0.03431, 0.90 0.03220, 0.85 0.03009, 0.80 0.03458;
   ms/tok 0.0867 / 0.0860 / 0.0887 / 0.0904 / 0.1349. Limit 0.0867 x 1.05 = 0.0910 ms -> 0.85 is the lowest level allowed, chosen
   (exploit at t=70.1 s, 9 s at 0.85). The raw 0.80 window has J/tok 0.0311 (the slide shows a dash).
+
+## 2026-11-19 02:02 CET — q4b: Qwen3.5-4B overhead test + full CUPTI capping campaign on the 5090 (queued after toggle)
+- Request (Deniz): install Qwen3-14B on the 5090, baseline vs CUPTI, then the full CUPTI capping campaign; follow-up: "do not try
+  to shorten the context" for 14B on longbench, use Qwen3.5-4B instead.
+- Models folder on apl18 = docker volume my_volume `/data/fly-dvfs/TokenPowerBench/` (Qwen3.5-2B, Qwen3.5-9B, Qwen/Qwen3.5-4B, hf
+  --local-dir layout). Disk: 658 GB free.
+- Qwen3-14B: downloading (hf download Qwen/Qwen3-14B, container grokbot_dl_qwen3_14b) to `/data/fly-dvfs/TokenPowerBench/Qwen3-14B`,
+  log /data/fly-dvfs-grokbot/dl_qwen3_14b.log. HF: 8 bf16 shards, 29.54 GB = 27.5 GiB. Not run: 5090 has 32607 MiB; old scripts use
+  --gpu-memory-utilization 0.85 = 27.1 GiB < weights, so it cannot load; even 0.95 (30.3 GiB) leaves <~1.5 GiB KV = <~9.6k tokens at
+  160 KiB/token (40 layers x 8 KV heads x 128 x bf16 K+V), below longbench --max-model-len 14848. Shortening context is not allowed
+  -> switch to Qwen3.5-4B (Deniz's fallback).
+- Qwen3.5-4B already present at `/data/fly-dvfs/TokenPowerBench/Qwen/Qwen3.5-4B` (downloaded 13 Nov). Verified: both shards' sha256
+  equal the HF LFS oids (26a93f06..., cb544bd9...), sizes 5329398688 + 3990429408 B. No re-download.
+- Original repo: /data/fly-dvfs working tree is fac67a3 + uncommitted edits; origin/master HEAD = bece6f9 (git ls-remote). "Current
+  repo" = bece6f9, run from the unmodified export ~/fly-dvfs-grokbot/asis_bece6f9 (control/mapping/nvml/__main__/fraction/sampler.cc
+  byte-identical to bece6f9). Nothing in /data/fly-dvfs is written.
+- Delay: old 5090 scripts (/data/fly-dvfs/scripts/run_campaign_9b.sh, run_campaign_compare.sh, run_alpaca_o2000.sh) use
+  `--delay 40 --cap-window 1 --sample-ms 80`. Used --delay 40 --cap-window 1; --sample-ms left at the bece6f9 default 250 ms
+  (Deniz: no ms change; the 80 ms is a fac67a3-era setting and faster sampling was worse on the 5090, see c1).
+- Step A, overhead (q4b/run_overhead.sh = Deniz run_cupti_overhead.sh with only model, RES, plain phase, arms baseline + rate-250
+  changed; code = copy of his cupti_overhead/src): alpaca + longbench x b64/b128/b256, o500, 1024 samples, one rep, dummies
+  alpaca/longbench b64 first, 10 s between runs, results ~/fly-dvfs-grokbot/q4b/runs/overhead_*.
+- Step B, campaign (q4b/run_campaign.sh = run_campaign_9b.sh structure): dummy alpaca b128 -> alpaca baseline b8..b256 o500 + b256 o2000
+  -> alpaca bece6f9 -> dummy longbench b128 -> longbench baseline -> longbench bece6f9; 28 measured cases, reset_gpu (-rgc/-rmc/pm 1/
+  unlock) before and after each case, 15 s cooldown, one run. Own baseline kept (different harness and ordering than step A, so not
+  merged; the 6 overlapping shapes double as a repeatability check). Results /data/fly-dvfs-grokbot/trial_results/grokbot_q4b_full.
+- Launch: ~/fly-dvfs-grokbot/q4b/chain_q4b.sh (setsid nohup, log ~/grokbot_logs/chain_q4b.log) waits until a non-smoke toggle run has
+  logged "toggle test end", no container (except the download) and no GPU process for 2 checks 60 s apart; then host GPU reset in a
+  privileged container (nvidia-smi -r, -rgc, -rmc), step A (grokbot_q4b_overhead), reset, step B (grokbot_q4b_full), final reset to 600 W.
