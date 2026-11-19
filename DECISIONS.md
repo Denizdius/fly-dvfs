@@ -442,3 +442,19 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   clock reset -rgc/-rmc/pm 1 succeeded, and the campaign does the old reset_gpu (-rgc/-rmc/pm 1/NVML unlock) before/after every case.
 - Campaign grokbot_q4b_full started 03:11:32 CET (bece6f9 as-is, --delay 40 --cap-window 1, default 250 ms, one run, 28 cases + 2 dummies),
   energy-counter logger active. ETA ~2.5-3.5 h (alpaca ~1-3 min/case, longbench ~6-8 min/case, b8 longer) -> ~06:00-06:45 CET.
+
+## 2026-11-19 06:55 CET — q4b campaign outcome (Qwen3.5-4B, 5090, bece6f9 capping vs baseline)
+- grokbot_q4b_full 03:11:32-06:38:51 CET, 28/28 measured runs + 2 dummies exit 0. After: GPU idle (195 MHz SM, 405 MHz mem), PL 600 W,
+  -rgc/-rmc done. No stuck cases, no intervention.
+- bece6f9 (--delay 40 --cap-window 1, 250 ms PM sampling) vs campaign baseline, power-integrated energy (dE/dT/dP/dJtok %):
+  alpaca mean -9.44/+8.64/-16.61/-9.50 (b8 -4.2/+8.7, b16 -6.0/+8.1, b32 -9.6/+8.7, b64 -10.6/+10.1, b128 -12.3/+6.5,
+  b256 -11.4/+9.6, b256o2000 -12.0/+8.8); longbench mean -7.93/+9.39/-15.66/-7.71 (b8 -8.4/+11.7, b16 -11.1/+12.7, b32 -12.7/+14.1,
+  b64 -8.2/+10.9, b128 -4.3/+6.6, b256 -2.3/+4.4, b256o2000 -8.5/+5.3); all 14: -8.69/+9.01/-16.14/-8.61.
+- NVML energy counter (new logger, harness window): absolute energy 7.1-8.8% lower than power.draw integration in every run, both arms
+  (alpaca ~-7.5%, longbench ~-8.6%); relative dE agrees within 0.5 pp (counter mean dE -8.61% all, -9.53 alpaca, -7.70 longbench).
+  So ratios are robust; absolute joules depend on the source (same GeForce discrepancy as the toggle test).
+- Baseline repeatability vs overhead-test baseline (6 shared shapes, energy): +1.24, +0.23, -0.03, +0.18, +0.03, +0.10 %; durations within 0.3 s.
+- Net: capping arm includes the PM sampling cost (~+11.7% energy in observe-only). Net result -8.7% E for +9.0% T (~0.96 %E per %T),
+  same picture as 2B bece6f9 c1 (-5.4/+10.7) and far below static 90 % on 2B (sm2598 -17.1/+6.0). Rough estimate (not measured):
+  0.913/1.117 -> capping alone vs a sampled-uncapped run would be ~-18%, i.e. the overhead eats more than half the clock savings.
+  Next candidate: static 90 % or the free hook with Qwen3.5-4B for a same-model comparison (not run).
