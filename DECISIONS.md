@@ -421,3 +421,6 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   4070 Ti 54 vs 105 W), consistent on the A100 (140.2 vs 140.1 W); all numbers above use power readings.
 - Conclusion: the extra power starts and stops with cuptiPmSamplingStart/Stop at unchanged clocks; it is the PM sampling
   session itself. Analysis + per-cycle CSVs: toggle/analysis/; figures on the bot box /workspace/toggle/out/.
+- 02:08 CET: Qwen3-14B download finished (EXIT=0, 9 min). All 8 shards' sizes and sha256 equal the HF LFS oids (e942bdbd... 0d6b9229...).
+  Saved at /data/fly-dvfs/TokenPowerBench/Qwen3-14B for later use (e.g. 2-GPU or a run without longbench); not used here.
+  Full toggle run grokbot_tgl_apl18 started 02:02 CET; q4b chain waiting for it.
