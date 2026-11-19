@@ -424,3 +424,9 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - 02:08 CET: Qwen3-14B download finished (EXIT=0, 9 min). All 8 shards' sizes and sha256 equal the HF LFS oids (e942bdbd... 0d6b9229...).
   Saved at /data/fly-dvfs/TokenPowerBench/Qwen3-14B for later use (e.g. 2-GPU or a run without longbench); not used here.
   Full toggle run grokbot_tgl_apl18 started 02:02 CET; q4b chain waiting for it.
+- 02:55 CET: overhead run (grokbot_q4b_overhead, started 02:09:57 CET after toggle end 02:08:47) on longbench b128. Harness energy =
+  integrated nvmlDeviceGetPowerUsage at 100 ms (power.draw); no NVML total-energy counter in that harness (template kept unchanged).
+  Because the toggle test showed counter vs power.draw disagreement on GeForce, added q4b/energy_logger.py (counter + power + SM/mem clock,
+  100 ms, time.monotonic = harness clock) to every case of the campaign (both arms identical, negligible cost); analyze_q4b.py reports
+  counter energy over the harness [start_time, end_time] window next to the power-integrated value. vLLM log confirms 14B can't fit:
+  free 27.89/31.36 GiB at startup, 0.85 budget 26.65 GiB < 27.5 GiB 14B weights.

@@ -8,6 +8,8 @@
 #    instead of the old 80 (Deniz: "you do not need to change the ms").
 # Order kept: dummy alpaca b128 -> alpaca baseline matrix -> alpaca capping matrix -> dummy longbench b128
 # -> longbench baseline -> longbench capping. reset_gpu before/after every case, 15 s cooldown.
+# Added: q4b/energy_logger.py (NVML total-energy counter + power, 100 ms) in every arm, to cross-check the harness
+# energy (integrated nvmlDeviceGetPowerUsage) against the counter.
 set -u
 ROOT=/data/fly-dvfs
 CODE=/code/asis_bece6f9
@@ -40,6 +42,7 @@ run_case() {
   mkdir -p "$outdir"
   echo "START phase=${phase} run=${run} dataset=${dataset} name=${name} batch=${batch} output=${out} max_model_len=${maxlen} $(date -Is)" | tee -a "$STATUS"
   reset_gpu
+  rm -f "$outdir/stop_elog"; python -u /code/q4b/energy_logger.py "$outdir/nvml_energy.csv" "$outdir/stop_elog" & local elog=$!
   local -a cmd=(tokenpowerbench --model "$ROOT/TokenPowerBench/Qwen/Qwen3.5-4B" --dataset "$dataset"
     --num-samples 1024 --batch-sizes "$batch" --output-tokens "$out" --max-model-len "$maxlen"
     --tensor-parallel-size 1 --gpu-memory-utilization 0.85 --seed 42 --language-model-only
@@ -51,6 +54,7 @@ run_case() {
     trace="$TR/run${run}/${phase}/${name}"; mkdir -p "$trace"
     python -u -m flydvfs --gpu 0 --delay 40 --cap-window 1 --output-dir "$trace" -- "${cmd[@]}" || rc=$?
   fi
+  touch "$outdir/stop_elog"; wait $elog 2>/dev/null || true
   reset_gpu
   echo "END phase=${phase} run=${run} name=${name} exit=${rc} $(date -Is)" | tee -a "$STATUS"
   sleep 15
