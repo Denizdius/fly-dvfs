@@ -399,3 +399,25 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   (des02_20261119_020250, gpu-mem-util 0.80, TORCH_DIST_USE_NCCL2=0), grokbot_tgl_apl11 (apl11_20261119_020307).
   Pre-checks: all GPUs idle, no compute apps; apl18 had grokbot_dl_qwen3_14b (hf download, no GPU use); apl11 had an idle
   interactive container epic_wescoff (bash only, no GPU process) — watching for any GPU use by it.
+
+## 2026-11-19 02:20 CET — Toggle test outcome: power follows every PM sampling Start/Stop on all 3 GPUs
+- Runs (exit 0, one each): apl18 02:02-02:09 CET, 30 cycles; des02 02:02-02:12, 51 cycles; apl11 02:03-02:11, 42 cycles.
+  A100 rejected GPU-time trigger (CUPTI_ERROR_NOT_SUPPORTED) -> SYSCLK 1e8 cycles (67 samples per 5 s ON); 5090/4070 Ti
+  GPU time 250 ms (19 per ON). ltrace: every Enable/Start/Stop/Disable/Decode seen by both ltrace and the self-log, same
+  counts; median offset 0.01-0.12 ms. After runs: GPUs idle, default power limits (600/285/300 W), no locks; my
+  containers exited. (apl18: grokbot_q4b_overhead started ~01:10 UTC, after my run ended 01:08:47 UTC.)
+- Paired ON minus mean of adjacent OFF windows (NVML power, 0.5 s trimmed at each edge; 95 % t-CI):
+  5090 idle (10 cyc) 7.9 -> 27.1 W, +19.2 W [17.1, 21.3]; plateau (last 2.5 s of ON) +11.8 W at P8, SM 203 vs 195 MHz,
+    mem 405 = 405 (first ~2 s of each ON: P5 bump to SM ~900 / mem 810). Load (7 cyc, util 99 %) 472.5 -> 552.4 W,
+    +79.9 W [74.7, 85.0] = +16.9 %, SM 2895 vs 2901, mem 13801 both; SW power cap flag 61 % of ON samples vs 0 % OFF.
+  4070 Ti idle (10) 8.56 -> 9.34 W, +0.8 W [0.3, 1.2]; load (24) 195.1 -> 213.3 W, +18.1 W [17.0, 19.3] = +9.3 %,
+    SM 2862 = 2862, mem 10251 = 10251, P2 both.
+  A100 idle (10) 81.3 -> 110.2 W, +28.9 W [28.7, 29.1] = +35.5 %, SM 1410 / mem 1512 both, P0 (context held);
+    load (9) 292.1 -> 293.5 W, +1.4 W [-1.2, 4.0] n.s.: at the 300 W cap (power-cap flag 97-99 % both) the cost shows as
+    SM clock -28 MHz (1377 -> 1349) instead of watts.
+- Timing: power moves on the first NVML update after Start/Stop. 5090/4070 Ti update every 500 ms (idle 4070 Ti 1 s):
+  median rise 0.34/0.43 s, fall 0.46-0.58 s (= one update). A100 updates every 100 ms: rise 0.01 s, fall 0.09-0.15 s.
+- Caveat: NVML total-energy counter disagrees with power readings on both GeForce cards here (5090 run mean 81 vs 138 W;
+  4070 Ti 54 vs 105 W), consistent on the A100 (140.2 vs 140.1 W); all numbers above use power readings.
+- Conclusion: the extra power starts and stops with cuptiPmSamplingStart/Stop at unchanged clocks; it is the PM sampling
+  session itself. Analysis + per-cycle CSVs: toggle/analysis/; figures on the bot box /workspace/toggle/out/.

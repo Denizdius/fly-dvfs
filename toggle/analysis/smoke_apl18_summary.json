@@ -1,0 +1,142 @@
+{
+ "tag": "smoke_apl18",
+ "gpu": "RTX 5090 smoke",
+ "inst_update_hz": 1.42,
+ "energy_update_hz": 10.01,
+ "controls_W": {
+  "noproc_pre": {
+   "P_W": 5.29,
+   "E_W": 44.54,
+   "SM": 195,
+   "MEM": 405,
+   "pstate": 8.0
+  },
+  "ctx_only_last10s": {
+   "P_W": 44.86,
+   "E_W": 46.95,
+   "SM": 2066,
+   "MEM": 10929,
+   "pstate": 1.92
+  },
+  "noproc_tail": {
+   "P_W": 5.25,
+   "E_W": 44.43,
+   "SM": 194,
+   "MEM": 405,
+   "pstate": 8.0
+  }
+ },
+ "trigger": [
+  "gpu_time interval 250000000"
+ ],
+ "n_cycles_total": 3,
+ "samples_per_on": {
+  "median": 19.0,
+  "min": 19.0,
+  "max": 19.0
+ },
+ "segments": {
+  "idle_pre": {
+   "cycles": 1,
+   "P_off_W": 7.65,
+   "P_on_W": 41.99,
+   "dP_W": NaN,
+   "ci95": [
+    NaN,
+    NaN
+   ],
+   "dP_pct": NaN,
+   "p": NaN,
+   "Ectr_off_W": 43.27,
+   "Ectr_dP_W": NaN,
+   "Ectr_ci95": [
+    NaN,
+    NaN
+   ],
+   "P_on_late_W": 40.94,
+   "dP_late_W": NaN,
+   "ci95_late": [
+    NaN,
+    NaN
+   ],
+   "dP_late_pct": NaN,
+   "SM_off": 196,
+   "SM_on": 491,
+   "dSM_ci": [
+    NaN,
+    NaN
+   ],
+   "MEM_off": 405,
+   "MEM_on": 584,
+   "dMEM_ci": [
+    NaN,
+    NaN
+   ],
+   "util_off": 0.0,
+   "util_on": 0.0,
+   "pstate_off": 8.0,
+   "pstate_on": 6.68,
+   "rise_delay_s_median": 0.16,
+   "fall_delay_s_median": 0.0,
+   "n_delay": [
+    1,
+    1
+   ]
+  }
+ },
+ "samples_total": 57,
+ "ltrace": {
+  "ltrace_calls_parsed": 1198,
+  "ltrace_lines": 1204,
+  "cuptiPmSamplingEnable": {
+   "n_ltrace": 3,
+   "n_self": 3,
+   "offset_ms_median": 0.047,
+   "offset_ms_max_abs": 0.084,
+   "dur_ms_ltrace_median": 0.447,
+   "dur_ms_self_median": 0.588
+  },
+  "cuptiPmSamplingStart": {
+   "n_ltrace": 3,
+   "n_self": 3,
+   "offset_ms_median": 0.032,
+   "offset_ms_max_abs": 0.035,
+   "dur_ms_ltrace_median": 1.707,
+   "dur_ms_self_median": 6.605
+  },
+  "cuptiPmSamplingStop": {
+   "n_ltrace": 3,
+   "n_self": 3,
+   "offset_ms_median": 0.887,
+   "offset_ms_max_abs": 1.417,
+   "dur_ms_ltrace_median": 2.867,
+   "dur_ms_self_median": 3.777
+  },
+  "cuptiPmSamplingDisable": {
+   "n_ltrace": 3,
+   "n_self": 3,
+   "offset_ms_median": 0.032,
+   "offset_ms_max_abs": 0.033,
+   "dur_ms_ltrace_median": 46.307,
+   "dur_ms_self_median": 46.37
+  },
+  "cuptiPmSamplingDecodeData": {
+   "n_ltrace": 498,
+   "n_self": 498,
+   "offset_ms_median": 0.044,
+   "offset_ms_max_abs": 21.291,
+   "dur_ms_ltrace_median": 1.787,
+   "dur_ms_self_median": 1.86
+  }
+ },
+ "figures": [
+  "/workspace/toggle/out/smoke_apl18_overview.png"
+ ],
+ "phases_s": {
+  "control_noproc_start": -0.0,
+  "toggler_launch": 20.0,
+  "toggler_stop_request": 70.1,
+  "control_tail_start": 70.5,
+  "end": 90.5
+ }
+}
