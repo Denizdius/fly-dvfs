@@ -1,0 +1,26 @@
+GPU: NVIDIA GeForce RTX 5090 (apl18),arm: Baseline (no CUPTI),model: Qwen3.5-2B,energy = integrated NVML power (100 ms); NVML energy counter not logged in these runs
+dataset,batch,output_tokens,avg_power_W,energy_J,energy_per_token_J,throughput_tok_s,duration_s
+alpaca,64,500,457.68,18078.0,0.03982,11493.8,39.5
+alpaca,128,500,492.43,13735.3,0.03013,16341.3,27.89
+alpaca,256,500,485.68,11814.0,0.0258,18821.7,24.32
+longbench,64,500,525.59,69753.9,0.16325,3219.5,132.72
+longbench,128,500,545.47,66546.5,0.15618,3492.6,122.0
+longbench,256,500,549.48,67440.0,0.1573,3493.2,122.73
+
+GPU: NVIDIA GeForce RTX 4070 Ti (des02),arm: Baseline (no CUPTI),model: Qwen3.5-2B,energy = integrated NVML power (100 ms); NVML energy counter not logged in these runs
+dataset,batch,output_tokens,avg_power_W,energy_J,energy_per_token_J,throughput_tok_s,duration_s
+alpaca,64,500,192.8,23520.8,0.05126,3761.0,122.0
+alpaca,128,500,188.78,16481.9,0.03619,5216.9,87.31
+alpaca,256,500,200.86,18210.1,0.03989,5035.6,90.66
+longbench,64,500,216.75,98555.5,0.2307,939.6,454.69
+longbench,128,500,219.95,102436.2,0.23825,923.2,465.73
+longbench,256,500,221.74,105189.0,0.2462,900.7,474.38
+
+GPU: NVIDIA A100 80GB PCIe (apl11),arm: Baseline (no CUPTI),model: Qwen3.5-2B,energy = integrated NVML power (100 ms); NVML energy counter not logged in these runs
+dataset,batch,output_tokens,avg_power_W,energy_J,energy_per_token_J,throughput_tok_s,duration_s
+alpaca,64,500,293.38,14533.6,0.03206,9151.5,49.54
+alpaca,128,500,290.27,9827.2,0.02151,13493.0,33.86
+alpaca,256,500,293.93,8063.0,0.01766,16641.3,27.43
+longbench,64,500,297.0,45177.4,0.10582,2806.7,152.11
+longbench,128,500,297.87,41823.1,0.09809,3036.9,140.41
+longbench,256,500,298.33,40653.6,0.09523,3132.7,136.27

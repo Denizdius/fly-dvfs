@@ -1,0 +1,20 @@
+GPU: NVIDIA GeForce RTX 5090 (apl18),arm: baseline (PM sampling off),model: Qwen3.5-2B,"note: the toggle test has no separate no-sampling run; window rows use the PM-off windows of the same run as baseline. Power = NVML power (20 ms poll, primary). NVML energy counter is inconsistent on the GeForce cards in this test (counter mean 80.7 vs 138.0 W on 5090, 54.0 vs 105.3 W on 4070 Ti), so it is not used; on the A100 it agrees (see tex)."
+dataset,batch,output_tokens,segment,windows,avg_power_W,energy_J,energy_per_token_J,throughput_tok_s,duration_s,SM_MHz,MEM_MHz,note
+-,-,-,"idle, before inference | PM-off windows",10,7.9,38.9,n/a,n/a,4.93,195,405,energy_J = avg power x mean off-window length; per-token metrics not measurable per window
+alpaca,64,500,"vLLM inference (alpaca b64), steady | PM-off windows",7,472.54,2318.5,n/a,n/a,4.91,2901,13801,energy_J = avg power x mean off-window length; per-token metrics not measurable per window
+-,-,-,"idle, after inference | PM-off windows",2,10.6,52.4,n/a,n/a,4.95,195,405,energy_J = avg power x mean off-window length; per-token metrics not measurable per window
+alpaca,64,500,"whole run, no CUPTI (Nov 18 overhead-campaign baseline)",,457.68,18078.0,0.03982,11493.8,39.5,,,"separate run: 1024 prompts, gpu-mem-util 0.85"
+
+GPU: NVIDIA GeForce RTX 4070 Ti (des02),arm: baseline (PM sampling off),model: Qwen3.5-2B,"note: the toggle test has no separate no-sampling run; window rows use the PM-off windows of the same run as baseline. Power = NVML power (20 ms poll, primary). NVML energy counter is inconsistent on the GeForce cards in this test (counter mean 80.7 vs 138.0 W on 5090, 54.0 vs 105.3 W on 4070 Ti), so it is not used; on the A100 it agrees (see tex)."
+dataset,batch,output_tokens,segment,windows,avg_power_W,energy_J,energy_per_token_J,throughput_tok_s,duration_s,SM_MHz,MEM_MHz,note
+-,-,-,"idle, before inference | PM-off windows",10,8.56,42.6,n/a,n/a,4.97,210,405,energy_J = avg power x mean off-window length; per-token metrics not measurable per window
+alpaca,64,500,"vLLM inference (alpaca b64), steady | PM-off windows",24,195.12,966.3,n/a,n/a,4.95,2862,10251,energy_J = avg power x mean off-window length; per-token metrics not measurable per window
+-,-,-,"idle, after inference | PM-off windows",3,9.67,48.1,n/a,n/a,4.98,246,431,energy_J = avg power x mean off-window length; per-token metrics not measurable per window
+alpaca,64,500,"whole run, no CUPTI (Nov 18 overhead-campaign baseline)",,192.8,23520.8,0.05126,3761.0,122.0,,,"separate run: 1024 prompts, gpu-mem-util 0.85"
+
+GPU: NVIDIA A100 80GB PCIe (apl11),arm: baseline (PM sampling off),model: Qwen3.5-2B,"note: the toggle test has no separate no-sampling run; window rows use the PM-off windows of the same run as baseline. Power = NVML power (20 ms poll, primary). NVML energy counter is inconsistent on the GeForce cards in this test (counter mean 80.7 vs 138.0 W on 5090, 54.0 vs 105.3 W on 4070 Ti), so it is not used; on the A100 it agrees (see tex)."
+dataset,batch,output_tokens,segment,windows,avg_power_W,energy_J,energy_per_token_J,throughput_tok_s,duration_s,SM_MHz,MEM_MHz,note
+-,-,-,"idle, before inference | PM-off windows",10,81.32,402.0,n/a,n/a,4.94,1410,1512,energy_J = avg power x mean off-window length; per-token metrics not measurable per window
+alpaca,64,500,"vLLM inference (alpaca b64), steady | PM-off windows",9,292.11,1444.5,n/a,n/a,4.95,1377,1512,energy_J = avg power x mean off-window length; per-token metrics not measurable per window
+-,-,-,"idle, after inference | PM-off windows",3,92.63,458.8,n/a,n/a,4.95,1410,1512,energy_J = avg power x mean off-window length; per-token metrics not measurable per window
+alpaca,64,500,"whole run, no CUPTI (Nov 18 overhead-campaign baseline)",,293.38,14533.6,0.03206,9151.5,49.54,,,"separate run: 1024 prompts, gpu-mem-util 0.85"

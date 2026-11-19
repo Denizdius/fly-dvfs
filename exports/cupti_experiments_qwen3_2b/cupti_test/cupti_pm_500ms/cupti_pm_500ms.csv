@@ -1,0 +1,29 @@
+GPU: NVIDIA GeForce RTX 5090 (apl18),arm: PM sampling 500 ms,model: Qwen3.5-2B,energy = integrated NVML power (100 ms); NVML energy counter not logged in these runs
+dataset,batch,output_tokens,avg_power_W,energy_J,energy_per_token_J,throughput_tok_s,duration_s,d_power_pct,d_energy_per_token_pct,d_throughput_pct,d_duration_pct,d_energy_pct,pm_samples_recorded,energy_counter_J
+alpaca,64,500,551.0,21782.8,0.04807,11461.3,39.53,20.39,20.73,-0.28,0.09,20.49,145,n/a
+alpaca,128,500,571.29,15910.8,0.03507,16291.5,27.85,16.01,16.37,-0.3,-0.15,15.84,122,n/a
+alpaca,256,500,565.67,13800.8,0.03014,18767.2,24.4,16.47,16.81,-0.29,0.3,16.82,115,n/a
+longbench,64,500,584.91,78527.7,0.18379,3182.6,134.26,11.29,12.58,-1.15,1.16,12.58,333,n/a
+longbench,128,500,593.94,73334.8,0.17222,3448.8,123.47,8.89,10.27,-1.25,1.21,10.2,312,n/a
+longbench,256,500,592.6,73685.1,0.17162,3452.9,124.34,7.85,9.11,-1.15,1.31,9.26,314,n/a
+mean,,,,,,,,13.48,14.31,-0.74,0.65,14.2,,
+
+GPU: NVIDIA GeForce RTX 4070 Ti (des02),arm: PM sampling 500 ms,model: Qwen3.5-2B,energy = integrated NVML power (100 ms); NVML energy counter not logged in these runs
+dataset,batch,output_tokens,avg_power_W,energy_J,energy_per_token_J,throughput_tok_s,duration_s,d_power_pct,d_energy_per_token_pct,d_throughput_pct,d_duration_pct,d_energy_pct,pm_samples_recorded,energy_counter_J
+alpaca,64,500,212.74,25963.7,0.05659,3759.6,122.04,10.34,10.39,-0.04,0.04,10.39,282,n/a
+alpaca,128,500,207.38,18160.5,0.03985,5203.8,87.57,9.86,10.13,-0.25,0.3,10.18,214,n/a
+alpaca,256,500,219.45,19878.1,0.04367,5025.0,90.58,9.26,9.49,-0.21,-0.09,9.16,220,n/a
+longbench,64,500,236.1,109140.2,0.25446,927.8,462.27,8.92,10.3,-1.25,1.67,10.74,959,n/a
+longbench,128,500,238.97,111982.3,0.26229,911.1,468.61,8.65,10.09,-1.31,0.62,9.32,971,n/a
+longbench,256,500,240.08,115193.9,0.26993,889.4,479.82,8.27,9.64,-1.25,1.15,9.51,999,n/a
+mean,,,,,,,,9.22,10.01,-0.72,0.61,9.88,,
+
+GPU: NVIDIA A100 80GB PCIe (apl11),arm: PM sampling 500 ms,model: Qwen3.5-2B,energy = integrated NVML power (100 ms); NVML energy counter not logged in these runs
+dataset,batch,output_tokens,avg_power_W,energy_J,energy_per_token_J,throughput_tok_s,duration_s,d_power_pct,d_energy_per_token_pct,d_throughput_pct,d_duration_pct,d_energy_pct,pm_samples_recorded,energy_counter_J
+alpaca,64,500,294.11,14671.3,0.03243,9069.8,49.88,0.25,1.15,-0.89,0.69,0.95,979,n/a
+alpaca,128,500,294.3,10009.0,0.02196,13404.3,34.01,1.39,2.06,-0.66,0.46,1.85,750,n/a
+alpaca,256,500,295.51,8235.9,0.01795,16467.1,27.87,0.54,1.6,-1.05,1.6,2.14,668,n/a
+longbench,64,500,298.07,45721.1,0.10749,2773.1,153.39,0.36,1.58,-1.2,0.84,1.2,2160,n/a
+longbench,128,500,298.43,42419.7,0.09944,3001.1,142.14,0.19,1.38,-1.18,1.24,1.43,1994,n/a
+longbench,256,500,298.41,41120.9,0.09633,3097.9,137.8,0.03,1.15,-1.11,1.12,1.15,1936,n/a
+mean,,,,,,,,0.46,1.49,-1.01,0.99,1.45,,

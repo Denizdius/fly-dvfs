@@ -1,0 +1,304 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=1.6cm]{geometry}
+\usepackage{booktabs,longtable,graphicx,float,caption,pdflscape}
+\usepackage[T1]{fontenc}
+\captionsetup{font=small}
+\setlength{\tabcolsep}{4pt}
+\title{CUPTI PM sampling 5\,s on / 5\,s off test (19 Nov 2026), Qwen3.5-2B}\author{fly-dvfs / grokbot export}\date{19 Nov 2026}
+\graphicspath{{../figures/}}
+\begin{document}\maketitle
+\noindent One run per GPU at default clocks (no locking): about 2 min idle, then vLLM inference (alpaca, batch 64, 2048 prompts, 500 output tokens), then idle, while PM sampling was enabled for 5\,s and disabled for 5\,s throughout. Window edges are the sampler's own cuptiPmSamplingStart/Stop timestamps (CLOCK\_MONOTONIC; cross-checked with ltrace). \textbf{Baseline:} the toggle test has no separate no-sampling run, so window rows use the PM-off windows of the same run as the baseline (per-cycle paired difference against the mean of the two adjacent off windows, 0.5\,s trimmed at each edge). Per-token metrics cannot be measured per 5\,s window; the whole-run row compares with the 18 Nov no-CUPTI baseline (alpaca b64, 1024 prompts), so only power, J/token and throughput are comparable there. Power is NVML power polled at 20\,ms (primary). The NVML total-energy counter is inconsistent on both GeForce cards in this test and is not used for them.
+
+\section{Main tables}
+\begin{table}[H]\centering\scriptsize
+\caption{Baseline: PM sampling off -- NVIDIA GeForce RTX 5090 (apl18)}\label{tab:baseline.csv:NVIDIA GeFor}
+\resizebox{\textwidth}{!}{\begin{tabular}{llrrrrrrr}
+\toprule
+segment & n & P (W) & E (J) & J/tok & tok/s & dur (s) & SM MHz & Mem MHz \\
+\midrule
+idle (before) [PM off] & 10 & 7.9 & 38.9 & n/a & n/a & 4.93 & 195 & 405 \\
+inference, alpaca b64 [PM off] & 7 & 472.54 & 2318.5 & n/a & n/a & 4.91 & 2901 & 13801 \\
+idle (after) [PM off] & 2 & 10.6 & 52.4 & n/a & n/a & 4.95 & 195 & 405 \\
+whole run, no CUPTI (18 Nov) &  & 457.68 & 18078.0 & 0.03982 & 11493.8 & 39.5 &  &  \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]\centering\scriptsize
+\caption{Baseline: PM sampling off -- NVIDIA GeForce RTX 4070 Ti (des02)}\label{tab:baseline.csv:NVIDIA GeFor}
+\resizebox{\textwidth}{!}{\begin{tabular}{llrrrrrrr}
+\toprule
+segment & n & P (W) & E (J) & J/tok & tok/s & dur (s) & SM MHz & Mem MHz \\
+\midrule
+idle (before) [PM off] & 10 & 8.56 & 42.6 & n/a & n/a & 4.97 & 210 & 405 \\
+inference, alpaca b64 [PM off] & 24 & 195.12 & 966.3 & n/a & n/a & 4.95 & 2862 & 10251 \\
+idle (after) [PM off] & 3 & 9.67 & 48.1 & n/a & n/a & 4.98 & 246 & 431 \\
+whole run, no CUPTI (18 Nov) &  & 192.8 & 23520.8 & 0.05126 & 3761.0 & 122.0 &  &  \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]\centering\scriptsize
+\caption{Baseline: PM sampling off -- NVIDIA A100 80GB PCIe (apl11)}\label{tab:baseline.csv:NVIDIA A100 }
+\resizebox{\textwidth}{!}{\begin{tabular}{llrrrrrrr}
+\toprule
+segment & n & P (W) & E (J) & J/tok & tok/s & dur (s) & SM MHz & Mem MHz \\
+\midrule
+idle (before) [PM off] & 10 & 81.32 & 402.0 & n/a & n/a & 4.94 & 1410 & 1512 \\
+inference, alpaca b64 [PM off] & 9 & 292.11 & 1444.5 & n/a & n/a & 4.95 & 1377 & 1512 \\
+idle (after) [PM off] & 3 & 92.63 & 458.8 & n/a & n/a & 4.95 & 1410 & 1512 \\
+whole run, no CUPTI (18 Nov) &  & 293.38 & 14533.6 & 0.03206 & 9151.5 & 49.54 &  &  \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]\centering\scriptsize
+\caption{PM sampling 5 s on / 5 s off -- NVIDIA GeForce RTX 5090 (apl18)}\label{tab:on_off_test.csv:NVIDIA GeFor}
+\resizebox{\textwidth}{!}{\begin{tabular}{llrrrrrrrrrrrr}
+\toprule
+segment & n & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & CI lo \% & CI hi \% & $\Delta$J/tok \% & $\Delta$tok/s \% & SM MHz & Mem MHz \\
+\midrule
+idle (before) [PM on] & 10 & 27.07 & 131.0 & n/a & n/a & 4.84 & 242.66 & 215.95 & 269.49 & n/a & n/a & 490 & 531 \\
+inference, alpaca b64 [PM on] & 7 & 552.4 & 2711.1 & n/a & n/a & 4.91 & 16.9 & 15.81 & 17.99 & n/a & n/a & 2895 & 13801 \\
+idle (after) [PM on] & 2 & 33.88 & 164.0 & n/a & n/a & 4.84 & 219.72 & 201.42 & 237.92 & n/a & n/a & 531 & 540 \\
+whole run, 5 s on/off &  & 505.31 & 39928.2 & 0.04381 & 11534.7 & 79.02 & 10.41 &  &  & 10.02 & 0.36 &  &  \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]\centering\scriptsize
+\caption{PM sampling 5 s on / 5 s off -- NVIDIA GeForce RTX 4070 Ti (des02)}\label{tab:on_off_test.csv:NVIDIA GeFor}
+\resizebox{\textwidth}{!}{\begin{tabular}{llrrrrrrrrrrrr}
+\toprule
+segment & n & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & CI lo \% & CI hi \% & $\Delta$J/tok \% & $\Delta$tok/s \% & SM MHz & Mem MHz \\
+\midrule
+idle (before) [PM on] & 10 & 9.34 & 46.0 & n/a & n/a & 4.92 & 9.23 & 3.97 & 14.49 & n/a & n/a & 231 & 411 \\
+inference, alpaca b64 [PM on] & 24 & 213.27 & 1036.3 & n/a & n/a & 4.86 & 9.3 & 8.69 & 9.91 & n/a & n/a & 2862 & 10251 \\
+idle (after) [PM on] & 3 & 11.39 & 56.0 & n/a & n/a & 4.91 & 17.79 & -89.25 & 124.82 & n/a & n/a & 367 & 455 \\
+whole run, 5 s on/off &  & 203.88 & 49733.5 & 0.05428 & 3755.9 & 243.94 & 5.75 &  &  & 5.89 & -0.14 &  &  \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\begin{table}[H]\centering\scriptsize
+\caption{PM sampling 5 s on / 5 s off -- NVIDIA A100 80GB PCIe (apl11)}\label{tab:on_off_test.csv:NVIDIA A100 }
+\resizebox{\textwidth}{!}{\begin{tabular}{llrrrrrrrrrrrr}
+\toprule
+segment & n & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & CI lo \% & CI hi \% & $\Delta$J/tok \% & $\Delta$tok/s \% & SM MHz & Mem MHz \\
+\midrule
+idle (before) [PM on] & 10 & 110.22 & 536.8 & n/a & n/a & 4.87 & 35.54 & 35.3 & 35.78 & n/a & n/a & 1410 & 1512 \\
+inference, alpaca b64 [PM on] & 9 & 293.5 & 1423.5 & n/a & n/a & 4.85 & 0.47 & -0.42 & 1.37 & n/a & n/a & 1349 & 1512 \\
+idle (after) [PM on] & 3 & 123.6 & 601.7 & n/a & n/a & 4.87 & 33.43 & 31.77 & 35.11 & n/a & n/a & 1410 & 1512 \\
+whole run, 5 s on/off &  & 293.06 & 29313.7 & 0.0323 & 9074.1 & 100.03 & -0.11 &  &  & 0.74 & -0.85 &  &  \\
+\bottomrule
+\end{tabular}}
+\end{table}
+\section{Power step with 95\% CI (all segments)}
+\begin{table}[H]\centering\scriptsize
+\caption{RTX 5090 (apl18): per-segment means; total cycles 30; trigger gpu\_time interval 250000000; energy counter INCONSISTENT (counter mean 80.69 W vs power mean 137.96 W), Ectr column not usable}
+\begin{tabular}{lrrrrrrrrrrrrr}\toprule
+segment & cycles & P off W & P on W & $\Delta$P W & CI lo & CI hi & $\Delta$P \% & p & SM off & SM on & Mem off & Mem on & Ectr $\Delta$P W \\\midrule
+idle\_pre & 10 & 7.9 & 27.07 & 19.17 & 17.06 & 21.29 & 242.9 & 7.4e-09 & 195 & 490 & 405 & 531 & -5.34 \\
+load & 7 & 472.54 & 552.4 & 79.87 & 74.72 & 85.01 & 16.9 & 2.2e-08 & 2901 & 2895 & 13801 & 13801 & 13.11 \\
+idle\_post & 2 & 10.6 & 33.88 & 23.29 & 21.35 & 25.22 & 219.8 & 0.0042 & 195 & 531 & 405 & 540 & -4.06 \\
+bench\_other & 5 & 99.32 & 198.42 & 99.1 & 16.24 & 181.97 & 99.8 & 0.029 & 1994 & 2188 & 10095 & 11122 & 70.91 \\
+boundary & 4 & 74.73 & 58.39 & -16.34 & -106.31 & 73.63 & -21.9 & 0.6 & 723 & 880 & 3336 & 3788 & -5.97 \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\scriptsize\caption{RTX 5090 (apl18): control segments (no process; CUDA context only)}\begin{tabular}{lrrrrr}\toprule control & P W & Ectr W & SM MHz & Mem MHz & pstate \\\midrule
+noproc\_pre & 5.19 & 39.05 & 195 & 405 & 8.0 \\
+ctx\_only\_last10s & 40.83 & 46.18 & 1944 & 9656 & 2.58 \\
+noproc\_tail & 7.26 & 39.99 & 194 & 405 & 8.0 \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\scriptsize
+\caption{RTX 4070 Ti (des02): per-segment means; total cycles 51; trigger gpu\_time interval 250000000; energy counter INCONSISTENT (counter mean 54.03 W vs power mean 105.3 W), Ectr column not usable}
+\begin{tabular}{lrrrrrrrrrrrrr}\toprule
+segment & cycles & P off W & P on W & $\Delta$P W & CI lo & CI hi & $\Delta$P \% & p & SM off & SM on & Mem off & Mem on & Ectr $\Delta$P W \\\midrule
+idle\_pre & 10 & 8.56 & 9.34 & 0.79 & 0.34 & 1.24 & 9.2 & 0.0033 & 210 & 231 & 405 & 411 & 0.28 \\
+load & 24 & 195.12 & 213.27 & 18.14 & 16.95 & 19.34 & 9.3 & 2.1e-20 & 2862 & 2862 & 10251 & 10251 & 14.34 \\
+idle\_post & 3 & 9.67 & 11.39 & 1.72 & -8.63 & 12.07 & 17.8 & 0.55 & 246 & 367 & 431 & 455 & 1.18 \\
+bench\_other & 9 & 63.83 & 95.17 & 31.34 & 17.72 & 44.96 & 49.1 & 0.00072 & 2478 & 2569 & 8857 & 9157 & 10.52 \\
+boundary & 3 & 40.7 & 30.69 & -10.02 & -55.6 & 35.57 & -24.6 & 0.44 & 688 & 1074 & 2072 & 3687 & -9.63 \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\scriptsize\caption{RTX 4070 Ti (des02): control segments (no process; CUDA context only)}\begin{tabular}{lrrrrr}\toprule control & P W & Ectr W & SM MHz & Mem MHz & pstate \\\midrule
+noproc\_pre & 8.37 & 0.93 & 210 & 405 & 8.0 \\
+ctx\_only\_last10s & 33.24 & 1.65 & 2211 & 7972 & 3.26 \\
+noproc\_tail & 8.55 & 1.29 & 210 & 405 & 8.0 \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\scriptsize
+\caption{A100 80GB PCIe (apl11): per-segment means; total cycles 42; trigger sysclk interval 100000000; energy counter consistent}
+\begin{tabular}{lrrrrrrrrrrrrr}\toprule
+segment & cycles & P off W & P on W & $\Delta$P W & CI lo & CI hi & $\Delta$P \% & p & SM off & SM on & Mem off & Mem on & Ectr $\Delta$P W \\\midrule
+idle\_pre & 10 & 81.32 & 110.22 & 28.9 & 28.71 & 29.1 & 35.5 & 1.1e-19 & 1410 & 1410 & 1512 & 1512 & 29.43 \\
+load & 9 & 292.11 & 293.5 & 1.38 & -1.23 & 4.0 & 0.5 & 0.26 & 1377 & 1349 & 1512 & 1512 & 1.89 \\
+idle\_post & 3 & 92.63 & 123.6 & 30.97 & 29.43 & 32.52 & 33.4 & 0.00013 & 1410 & 1410 & 1512 & 1512 & 31.35 \\
+bench\_other & 15 & 112.0 & 140.82 & 28.82 & 15.76 & 41.88 & 25.7 & 0.00032 & 1408 & 1406 & 1512 & 1512 & 29.78 \\
+boundary & 3 & 89.82 & 119.55 & 29.73 & 27.74 & 31.72 & 33.1 & 0.00024 & 1410 & 1410 & 1512 & 1512 & 30.36 \\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\scriptsize\caption{A100 80GB PCIe (apl11): control segments (no process; CUDA context only)}\begin{tabular}{lrrrrr}\toprule control & P W & Ectr W & SM MHz & Mem MHz & pstate \\\midrule
+noproc\_pre & 50.05 & 49.89 & 210 & 1512 & 0.0 \\
+ctx\_only\_last10s & 76.63 & 76.39 & 1410 & 1512 & 0.0 \\
+noproc\_tail & 55.69 & 55.5 & 210 & 1512 & 0.0 \\
+\bottomrule\end{tabular}\end{table}
+\section{Figures}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{apl18_overview.pdf}
+\caption{RTX 5090 (apl18), full run. Red shading = every window with PM sampling on (sampler Start..Stop). Dashed black = baseline (mean power of each PM-off window); dark red = mean of each PM-on window. Panels: NVML power, SM clock, memory clock, utilisation. Y-limits = card limits (600 W, SM 3105 MHz, mem 14001 MHz).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{apl18_idle_zoom.pdf}
+\caption{RTX 5090 (apl18), 40 s zoom, idle. Red shading = every window with PM sampling on (sampler Start..Stop). Dashed black = baseline (mean power of each PM-off window); dark red = mean of each PM-on window. Panels: NVML power, SM clock, memory clock, utilisation. Y-limits = card limits (600 W, SM 3105 MHz, mem 14001 MHz).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{apl18_load_zoom.pdf}
+\caption{RTX 5090 (apl18), 40 s zoom, vLLM inference. Red shading = every window with PM sampling on (sampler Start..Stop). Dashed black = baseline (mean power of each PM-off window); dark red = mean of each PM-on window. Panels: NVML power, SM clock, memory clock, utilisation. Y-limits = card limits (600 W, SM 3105 MHz, mem 14001 MHz).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{des02_overview.pdf}
+\caption{RTX 4070 Ti (des02), full run. Red shading = every window with PM sampling on (sampler Start..Stop). Dashed black = baseline (mean power of each PM-off window); dark red = mean of each PM-on window. Panels: NVML power, SM clock, memory clock, utilisation. Y-limits = card limits (366 W (max; dotted line = enforced 285 W), SM 3150 MHz, mem 10501 MHz).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{des02_idle_zoom.pdf}
+\caption{RTX 4070 Ti (des02), 40 s zoom, idle. Red shading = every window with PM sampling on (sampler Start..Stop). Dashed black = baseline (mean power of each PM-off window); dark red = mean of each PM-on window. Panels: NVML power, SM clock, memory clock, utilisation. Y-limits = card limits (366 W (max; dotted line = enforced 285 W), SM 3150 MHz, mem 10501 MHz).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{des02_load_zoom.pdf}
+\caption{RTX 4070 Ti (des02), 40 s zoom, vLLM inference. Red shading = every window with PM sampling on (sampler Start..Stop). Dashed black = baseline (mean power of each PM-off window); dark red = mean of each PM-on window. Panels: NVML power, SM clock, memory clock, utilisation. Y-limits = card limits (366 W (max; dotted line = enforced 285 W), SM 3150 MHz, mem 10501 MHz).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{apl11_overview.pdf}
+\caption{A100 80GB PCIe (apl11), full run. Red shading = every window with PM sampling on (sampler Start..Stop). Dashed black = baseline (mean power of each PM-off window); dark red = mean of each PM-on window. Panels: NVML power, SM clock, memory clock, utilisation. Y-limits = card limits (300 W, SM 1410 MHz, mem 1512 MHz).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{apl11_idle_zoom.pdf}
+\caption{A100 80GB PCIe (apl11), 40 s zoom, idle. Red shading = every window with PM sampling on (sampler Start..Stop). Dashed black = baseline (mean power of each PM-off window); dark red = mean of each PM-on window. Panels: NVML power, SM clock, memory clock, utilisation. Y-limits = card limits (300 W, SM 1410 MHz, mem 1512 MHz).}
+\end{figure}
+\begin{figure}[H]\centering
+\includegraphics[width=\textwidth]{apl11_load_zoom.pdf}
+\caption{A100 80GB PCIe (apl11), 40 s zoom, vLLM inference. Red shading = every window with PM sampling on (sampler Start..Stop). Dashed black = baseline (mean power of each PM-off window); dark red = mean of each PM-on window. Panels: NVML power, SM clock, memory clock, utilisation. Y-limits = card limits (300 W, SM 1410 MHz, mem 1512 MHz).}
+\end{figure}
+\clearpage\appendix\section{Per-cycle data}
+\subsection*{RTX 5090 (apl18)}
+{\scriptsize\begin{longtable}{rlrrrrrrrrr}\toprule
+cycle & segment & t start s & t stop s & P off prev & P on & P off next & $\Delta$P W & SM on & Mem on & util on \\\midrule\endhead
+1 & idle\_pre & 50.80 & 55.61 & 7.36 & 31.09 & 7.87 & 23.47 & 560 & 543 & 0 \\
+2 & idle\_pre & 60.81 & 65.73 & 7.87 & 27.51 & 7.33 & 19.90 & 507 & 541 & 0 \\
+3 & idle\_pre & 70.89 & 75.65 & 7.33 & 28.91 & 8.12 & 21.18 & 542 & 540 & 0 \\
+4 & idle\_pre & 80.80 & 85.65 & 8.12 & 29.81 & 8.10 & 21.71 & 537 & 546 & 0 \\
+5 & idle\_pre & 90.84 & 95.65 & 8.10 & 27.05 & 7.99 & 19.01 & 522 & 546 & 0 \\
+6 & idle\_pre & 100.82 & 105.72 & 7.99 & 27.04 & 7.93 & 19.08 & 513 & 546 & 0 \\
+7 & idle\_pre & 110.82 & 115.68 & 7.93 & 26.64 & 8.08 & 18.64 & 515 & 548 & 0 \\
+8 & idle\_pre & 120.84 & 125.68 & 8.08 & 26.52 & 7.94 & 18.52 & 499 & 546 & 0 \\
+9 & idle\_pre & 130.83 & 135.67 & 7.94 & 25.84 & 7.89 & 17.93 & 502 & 551 & 0 \\
+10 & idle\_pre & 140.87 & 145.68 & 7.89 & 20.28 & 8.06 & 12.31 & 201 & 405 & 0 \\
+11 & boundary & 150.87 & 155.70 & 8.06 & 20.32 & 7.86 & 12.36 & 201 & 405 & 0 \\
+12 & boundary & 160.88 & 165.70 & 7.86 & 19.69 & 7.91 & 11.80 & 195 & 405 & 0 \\
+13 & bench\_other & 170.88 & 175.72 & 7.91 & 20.43 & 13.84 & 9.55 & 195 & 405 & 0 \\
+14 & bench\_other & 180.77 & 185.72 & 13.84 & 133.28 & 57.38 & 97.67 & 2563 & 13801 & 2 \\
+15 & bench\_other & 190.78 & 195.72 & 57.38 & 149.13 & 61.04 & 89.93 & 2548 & 13801 & 6 \\
+16 & bench\_other & 200.80 & 205.74 & 61.04 & 199.14 & 135.79 & 100.73 & 2763 & 13801 & 17 \\
+17 & bench\_other & 210.80 & 215.75 & 135.79 & 490.13 & 449.23 & 197.63 & 2870 & 13801 & 89 \\
+18 & load & 220.90 & 225.76 & 449.23 & 540.67 & 462.47 & 84.82 & 2903 & 13801 & 98 \\
+19 & load & 230.89 & 235.98 & 462.47 & 545.98 & 465.12 & 82.19 & 2902 & 13801 & 100 \\
+20 & load & 240.90 & 245.80 & 465.12 & 542.07 & 479.96 & 69.53 & 2902 & 13801 & 100 \\
+21 & load & 250.94 & 255.82 & 479.96 & 555.60 & 476.86 & 77.19 & 2902 & 13801 & 97 \\
+22 & load & 260.94 & 265.79 & 476.86 & 559.31 & 476.55 & 82.60 & 2887 & 13801 & 100 \\
+23 & load & 270.94 & 275.82 & 476.55 & 562.50 & 478.04 & 85.21 & 2886 & 13801 & 100 \\
+24 & load & 280.95 & 285.83 & 478.04 & 560.68 & 488.27 & 77.52 & 2884 & 13801 & 98 \\
+25 & boundary & 290.89 & 295.83 & 488.27 & 159.58 & 33.20 & -101.15 & 2672 & 13801 & 0 \\
+26 & boundary & 300.98 & 305.85 & 33.20 & 33.98 & 11.52 & 11.62 & 452 & 541 & 0 \\
+27 & idle\_post & 311.00 & 315.86 & 11.52 & 34.44 & 10.47 & 23.44 & 530 & 539 & 0 \\
+28 & idle\_post & 321.02 & 325.84 & 10.47 & 33.33 & 9.92 & 23.13 & 531 & 540 & 0 \\
+\bottomrule\end{longtable}}
+\subsection*{RTX 4070 Ti (des02)}
+{\scriptsize\begin{longtable}{rlrrrrrrrrr}\toprule
+cycle & segment & t start s & t stop s & P off prev & P on & P off next & $\Delta$P W & SM on & Mem on & util on \\\midrule\endhead
+1 & idle\_pre & 50.43 & 55.36 & 8.36 & 8.99 & 8.80 & 0.41 & 210 & 405 & 0 \\
+2 & idle\_pre & 60.45 & 65.37 & 8.80 & 9.57 & 8.92 & 0.71 & 210 & 405 & 0 \\
+3 & idle\_pre & 70.45 & 75.37 & 8.92 & 9.64 & 8.77 & 0.79 & 210 & 405 & 0 \\
+4 & idle\_pre & 80.45 & 85.38 & 8.77 & 9.29 & 8.53 & 0.64 & 210 & 405 & 0 \\
+5 & idle\_pre & 90.47 & 95.37 & 8.53 & 8.92 & 8.09 & 0.61 & 210 & 405 & 0 \\
+6 & idle\_pre & 100.48 & 105.39 & 8.09 & 10.60 & 8.02 & 2.55 & 416 & 467 & 0 \\
+7 & idle\_pre & 110.48 & 115.40 & 8.02 & 8.74 & 8.22 & 0.62 & 210 & 405 & 0 \\
+8 & idle\_pre & 120.50 & 125.44 & 8.22 & 8.84 & 8.53 & 0.46 & 210 & 405 & 0 \\
+9 & idle\_pre & 130.52 & 135.44 & 8.53 & 9.32 & 9.03 & 0.53 & 210 & 405 & 0 \\
+10 & idle\_pre & 140.53 & 145.46 & 9.03 & 9.53 & 8.98 & 0.53 & 210 & 405 & 0 \\
+11 & boundary & 150.53 & 155.46 & 8.98 & 9.36 & 8.65 & 0.55 & 210 & 405 & 0 \\
+12 & boundary & 160.54 & 165.48 & 8.65 & 9.09 & 8.32 & 0.60 & 210 & 405 & 0 \\
+13 & bench\_other & 170.64 & 175.50 & 8.32 & 9.05 & 14.76 & -2.49 & 222 & 405 & 0 \\
+14 & bench\_other & 180.53 & 185.50 & 14.76 & 61.94 & 48.03 & 30.55 & 2760 & 10251 & 6 \\
+15 & bench\_other & 190.55 & 195.51 & 48.03 & 105.85 & 87.54 & 38.07 & 2861 & 10251 & 30 \\
+16 & bench\_other & 200.56 & 205.51 & 87.54 & 103.61 & 61.22 & 29.23 & 2895 & 10251 & 31 \\
+17 & bench\_other & 210.56 & 215.53 & 61.22 & 104.04 & 52.17 & 47.35 & 2895 & 10251 & 30 \\
+18 & bench\_other & 220.58 & 225.54 & 52.17 & 105.65 & 68.57 & 45.28 & 2871 & 10251 & 34 \\
+19 & bench\_other & 230.58 & 235.54 & 68.57 & 105.44 & 78.29 & 32.01 & 2880 & 10251 & 31 \\
+20 & bench\_other & 240.61 & 245.56 & 78.29 & 128.48 & 74.97 & 51.85 & 2874 & 10251 & 49 \\
+21 & bench\_other & 250.62 & 255.58 & 74.97 & 132.49 & 169.57 & 10.22 & 2865 & 10251 & 58 \\
+22 & load & 260.73 & 265.57 & 169.57 & 210.64 & 193.97 & 28.87 & 2865 & 10251 & 100 \\
+23 & load & 270.75 & 275.60 & 193.97 & 210.97 & 195.08 & 16.44 & 2865 & 10251 & 100 \\
+24 & load & 280.75 & 285.61 & 195.08 & 211.53 & 190.05 & 18.96 & 2865 & 10251 & 100 \\
+25 & load & 290.76 & 295.62 & 190.05 & 211.75 & 195.03 & 19.21 & 2865 & 10251 & 100 \\
+26 & load & 300.77 & 305.64 & 195.03 & 212.25 & 195.40 & 17.03 & 2865 & 10251 & 100 \\
+27 & load & 310.80 & 315.62 & 195.40 & 213.46 & 195.46 & 18.03 & 2865 & 10251 & 100 \\
+28 & load & 320.76 & 325.64 & 195.46 & 212.71 & 196.30 & 16.83 & 2865 & 10251 & 100 \\
+29 & load & 330.80 & 335.64 & 196.30 & 212.99 & 195.91 & 16.89 & 2865 & 10251 & 100 \\
+30 & load & 340.78 & 345.64 & 195.91 & 212.69 & 195.47 & 16.99 & 2865 & 10251 & 100 \\
+31 & load & 350.79 & 355.65 & 195.47 & 212.08 & 195.38 & 16.65 & 2865 & 10251 & 100 \\
+32 & load & 360.81 & 365.65 & 195.38 & 211.06 & 196.42 & 15.16 & 2865 & 10251 & 98 \\
+33 & load & 370.78 & 375.66 & 196.42 & 213.03 & 199.87 & 14.89 & 2850 & 10251 & 100 \\
+34 & load & 380.82 & 385.68 & 199.87 & 213.64 & 194.46 & 16.48 & 2850 & 10251 & 100 \\
+35 & load & 390.82 & 395.69 & 194.46 & 213.88 & 196.47 & 18.41 & 2850 & 10251 & 100 \\
+36 & load & 400.86 & 405.72 & 196.47 & 216.05 & 190.98 & 22.32 & 2850 & 10251 & 100 \\
+37 & load & 410.87 & 415.73 & 190.98 & 213.38 & 196.05 & 19.86 & 2865 & 10251 & 100 \\
+38 & load & 420.85 & 425.72 & 196.05 & 213.18 & 196.44 & 16.94 & 2863 & 10251 & 100 \\
+39 & load & 430.89 & 435.75 & 196.44 & 216.45 & 196.25 & 20.11 & 2865 & 10251 & 100 \\
+40 & load & 440.92 & 445.76 & 196.25 & 214.59 & 194.67 & 19.13 & 2865 & 10251 & 100 \\
+41 & load & 450.90 & 455.77 & 194.67 & 214.59 & 197.20 & 18.66 & 2865 & 10251 & 100 \\
+42 & load & 460.90 & 465.76 & 197.20 & 214.27 & 197.13 & 17.11 & 2865 & 10251 & 100 \\
+43 & load & 470.94 & 475.78 & 197.13 & 214.68 & 197.84 & 17.20 & 2865 & 10251 & 100 \\
+44 & load & 480.91 & 485.77 & 197.84 & 214.34 & 197.37 & 16.73 & 2865 & 10251 & 100 \\
+45 & load & 490.92 & 495.79 & 197.37 & 214.17 & 197.83 & 16.57 & 2865 & 10251 & 100 \\
+46 & boundary & 500.84 & 505.80 & 197.83 & 73.61 & 11.80 & -31.21 & 2801 & 10251 & 0 \\
+47 & idle\_post & 510.90 & 515.81 & 11.80 & 9.19 & 9.35 & -1.38 & 210 & 405 & 0 \\
+48 & idle\_post & 520.92 & 525.83 & 9.35 & 9.44 & 9.36 & 0.09 & 210 & 405 & 0 \\
+49 & idle\_post & 530.93 & 535.85 & 9.36 & 15.55 & 8.83 & 6.45 & 681 & 556 & 0 \\
+\bottomrule\end{longtable}}
+\subsection*{A100 80GB PCIe (apl11)}
+{\scriptsize\begin{longtable}{rlrrrrrrrrr}\toprule
+cycle & segment & t start s & t stop s & P off prev & P on & P off next & $\Delta$P W & SM on & Mem on & util on \\\midrule\endhead
+1 & idle\_pre & 51.00 & 55.87 & 77.97 & 107.17 & 78.59 & 28.89 & 1410 & 1512 & 0 \\
+2 & idle\_pre & 61.02 & 65.90 & 78.59 & 107.92 & 79.88 & 28.68 & 1410 & 1512 & 0 \\
+3 & idle\_pre & 71.03 & 75.91 & 79.88 & 108.61 & 80.00 & 28.68 & 1410 & 1512 & 0 \\
+4 & idle\_pre & 81.04 & 85.91 & 80.00 & 109.30 & 80.80 & 28.90 & 1410 & 1512 & 0 \\
+5 & idle\_pre & 91.06 & 95.91 & 80.80 & 109.98 & 80.66 & 29.25 & 1410 & 1512 & 0 \\
+6 & idle\_pre & 101.06 & 105.93 & 80.66 & 110.64 & 81.57 & 29.53 & 1410 & 1512 & 0 \\
+7 & idle\_pre & 111.08 & 115.95 & 81.57 & 111.27 & 83.42 & 28.77 & 1410 & 1512 & 0 \\
+8 & idle\_pre & 121.09 & 125.97 & 83.42 & 111.92 & 83.01 & 28.70 & 1410 & 1512 & 0 \\
+9 & idle\_pre & 131.11 & 135.98 & 83.01 & 112.45 & 84.12 & 28.88 & 1410 & 1512 & 0 \\
+10 & idle\_pre & 141.13 & 145.98 & 84.12 & 112.95 & 84.27 & 28.76 & 1410 & 1512 & 0 \\
+11 & boundary & 151.12 & 156.01 & 84.27 & 113.36 & 83.80 & 29.32 & 1410 & 1512 & 0 \\
+12 & boundary & 161.09 & 166.01 & 83.80 & 114.12 & 86.01 & 29.22 & 1410 & 1512 & 0 \\
+13 & bench\_other & 171.12 & 176.00 & 86.01 & 115.54 & 85.46 & 29.80 & 1410 & 1512 & 0 \\
+14 & bench\_other & 181.13 & 186.02 & 85.46 & 115.83 & 87.06 & 29.57 & 1410 & 1512 & 0 \\
+15 & bench\_other & 191.15 & 196.04 & 87.06 & 121.30 & 94.19 & 30.68 & 1410 & 1512 & 2 \\
+16 & bench\_other & 201.15 & 206.05 & 94.19 & 139.17 & 110.96 & 36.59 & 1410 & 1512 & 20 \\
+17 & bench\_other & 211.18 & 216.06 & 110.96 & 136.69 & 97.76 & 32.33 & 1410 & 1512 & 17 \\
+18 & bench\_other & 221.19 & 226.07 & 97.76 & 131.39 & 104.76 & 30.13 & 1410 & 1512 & 11 \\
+19 & bench\_other & 231.18 & 236.08 & 104.76 & 127.12 & 93.36 & 28.06 & 1410 & 1512 & 10 \\
+20 & bench\_other & 241.21 & 246.11 & 93.36 & 129.95 & 105.46 & 30.54 & 1410 & 1512 & 10 \\
+21 & bench\_other & 251.21 & 256.10 & 105.46 & 132.50 & 101.97 & 28.78 & 1410 & 1512 & 13 \\
+22 & bench\_other & 261.22 & 266.11 & 101.97 & 133.08 & 100.49 & 31.85 & 1410 & 1512 & 12 \\
+23 & bench\_other & 271.21 & 276.10 & 100.49 & 122.49 & 110.09 & 17.20 & 1410 & 1512 & 6 \\
+24 & bench\_other & 281.21 & 286.11 & 110.09 & 148.53 & 96.61 & 45.18 & 1410 & 1512 & 68 \\
+25 & bench\_other & 291.23 & 296.13 & 96.61 & 142.69 & 104.72 & 42.02 & 1410 & 1512 & 69 \\
+26 & bench\_other & 301.23 & 306.12 & 104.72 & 151.92 & 292.63 & -46.76 & 1403 & 1512 & 15 \\
+27 & load & 311.29 & 316.15 & 292.63 & 296.33 & 292.26 & 3.88 & 1362 & 1512 & 98 \\
+28 & load & 321.30 & 326.14 & 292.26 & 294.48 & 290.60 & 3.05 & 1355 & 1512 & 98 \\
+29 & load & 331.31 & 336.16 & 290.60 & 293.99 & 293.98 & 1.70 & 1353 & 1512 & 98 \\
+30 & load & 341.33 & 346.19 & 293.98 & 289.47 & 294.08 & -4.56 & 1357 & 1512 & 96 \\
+31 & load & 351.34 & 356.20 & 294.08 & 294.95 & 291.55 & 2.13 & 1343 & 1512 & 96 \\
+32 & load & 361.35 & 366.20 & 291.55 & 295.06 & 288.90 & 4.83 & 1341 & 1512 & 98 \\
+33 & load & 371.36 & 376.21 & 288.90 & 295.39 & 292.94 & 4.47 & 1339 & 1512 & 98 \\
+34 & load & 381.37 & 386.22 & 292.94 & 293.24 & 292.20 & 0.67 & 1343 & 1512 & 98 \\
+35 & load & 391.37 & 396.20 & 292.20 & 288.57 & 292.37 & -3.71 & 1347 & 1512 & 97 \\
+36 & bench\_other & 401.38 & 406.23 & 292.37 & 264.13 & 103.28 & 66.30 & 1356 & 1512 & 81 \\
+37 & boundary & 411.37 & 416.24 & 103.28 & 131.16 & 97.73 & 30.65 & 1410 & 1512 & 0 \\
+38 & idle\_post & 421.38 & 426.24 & 97.73 & 126.96 & 92.85 & 31.68 & 1410 & 1512 & 0 \\
+39 & idle\_post & 431.39 & 436.26 & 92.85 & 122.80 & 91.28 & 30.74 & 1410 & 1512 & 0 \\
+40 & idle\_post & 441.39 & 446.26 & 91.28 & 121.03 & 89.78 & 30.50 & 1410 & 1512 & 0 \\
+\bottomrule\end{longtable}}
+\end{document}

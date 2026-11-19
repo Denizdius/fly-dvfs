@@ -458,3 +458,15 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   same picture as 2B bece6f9 c1 (-5.4/+10.7) and far below static 90 % on 2B (sm2598 -17.1/+6.0). Rough estimate (not measured):
   0.913/1.117 -> capping alone vs a sampled-uncapped run would be ~-18%, i.e. the overhead eats more than half the clock savings.
   Next candidate: static 90 % or the free hook with Qwen3.5-4B for a same-model comparison (not run).
+
+## 2026-11-19 10:30 CET — Export cupti_experiments_qwen3_2b (read-only analysis, no GPU runs)
+- Deliverable: ~/fly-dvfs-grokbot/exports/cupti_experiments_qwen3_2b/ + cupti_experiments_qwen3_2b.zip (md5 431741861786d510f2f3098539c8015b,
+  289 files, 23 MB); box copy /workspace/cupti_experiments_qwen3_2b(.zip). Model in all run metadata = Qwen3.5-2B (folder name kept as requested).
+- cupti_test/: 18 Nov overhead roots (5090 20261118_132316, A100 20261118_132258, 4070 Ti 20261118_132654), plain phase, 6 arms x 6 shapes x 3 GPUs,
+  all present, exit 0. One CSV per arm folder (baseline, cupti_on = cupti-idle, cupti_pm_250/500/1000/2000ms), GPU blocks; energy = harness
+  power integration (100 ms); NVML energy counter not logged in those runs (column n/a). Per GPU x shape timelines (power, SM, mem clock;
+  y = card limits) per arm + all-arms overlays; tex/cupti_test_tables + cupti_test_figures (pdflatex OK, 4 + 18 pages).
+- on_off_test/: baseline.csv (PM-off windows of the same run, plus 18 Nov alpaca b64 no-CUPTI whole run) and on_off_test.csv (PM-on windows,
+  whole toggle run; 2048 vs 1024 prompts, des02 gpu-mem-util 0.80 vs 0.85, so whole-run E/duration not comparable, J/tok and tok/s are).
+  Figures regenerated (red = each PM-on window from sampler Start/Stop; dashed = off-window mean; y = card limits from nvidia-smi:
+  600 W / 366 W max (285 enforced) / 300 W). tex/on_off_test.tex/.pdf (13 pages) with step CIs, controls, per-cycle appendix.

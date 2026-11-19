@@ -1,0 +1,317 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=1.6cm]{geometry}
+\usepackage{booktabs,longtable,graphicx,float,caption,pdflscape}
+\usepackage[T1]{fontenc}
+\captionsetup{font=small}
+\setlength{\tabcolsep}{4pt}
+\title{CUPTI overhead campaign (18 Nov 2026), Qwen3.5-2B: tables}\author{fly-dvfs / grokbot export}\date{19 Nov 2026}
+\begin{document}\maketitle
+\noindent Model Qwen3.5-2B (TokenPowerBench, vLLM 0.31, 1024 prompts, 500 output tokens, gpu-mem-util 0.85), one rep per arm, clocks unlocked, code bece6f9 + cupti-only flag. Energy is NVML power integrated at 100 ms by the harness (primary source); the NVML total-energy counter was not logged in these runs, so no counter column is available. $\Delta$ columns are relative to the baseline of the same GPU and shape. GPUs: RTX 5090 (apl18), RTX 4070 Ti (des02), A100 80GB PCIe (apl11).
+
+\section*{Baseline (no CUPTI)}
+\begin{table}[H]\centering\footnotesize
+\caption{Baseline (no CUPTI) -- NVIDIA GeForce RTX 5090 (apl18)}\label{tab:baseline:NVIDIA GeFor}
+\begin{tabular}{llrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) \\
+\midrule
+alpaca & 64 & 457.68 & 18078.0 & 0.03982 & 11493.8 & 39.5 \\
+alpaca & 128 & 492.43 & 13735.3 & 0.03013 & 16341.3 & 27.89 \\
+alpaca & 256 & 485.68 & 11814.0 & 0.0258 & 18821.7 & 24.32 \\
+longbench & 64 & 525.59 & 69753.9 & 0.16325 & 3219.5 & 132.72 \\
+longbench & 128 & 545.47 & 66546.5 & 0.15618 & 3492.6 & 122.0 \\
+longbench & 256 & 549.48 & 67440.0 & 0.1573 & 3493.2 & 122.73 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\footnotesize
+\caption{Baseline (no CUPTI) -- NVIDIA GeForce RTX 4070 Ti (des02)}\label{tab:baseline:NVIDIA GeFor}
+\begin{tabular}{llrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) \\
+\midrule
+alpaca & 64 & 192.8 & 23520.8 & 0.05126 & 3761.0 & 122.0 \\
+alpaca & 128 & 188.78 & 16481.9 & 0.03619 & 5216.9 & 87.31 \\
+alpaca & 256 & 200.86 & 18210.1 & 0.03989 & 5035.6 & 90.66 \\
+longbench & 64 & 216.75 & 98555.5 & 0.2307 & 939.6 & 454.69 \\
+longbench & 128 & 219.95 & 102436.2 & 0.23825 & 923.2 & 465.73 \\
+longbench & 256 & 221.74 & 105189.0 & 0.2462 & 900.7 & 474.38 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\footnotesize
+\caption{Baseline (no CUPTI) -- NVIDIA A100 80GB PCIe (apl11)}\label{tab:baseline:NVIDIA A100 }
+\begin{tabular}{llrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) \\
+\midrule
+alpaca & 64 & 293.38 & 14533.6 & 0.03206 & 9151.5 & 49.54 \\
+alpaca & 128 & 290.27 & 9827.2 & 0.02151 & 13493.0 & 33.86 \\
+alpaca & 256 & 293.93 & 8063.0 & 0.01766 & 16641.3 & 27.43 \\
+longbench & 64 & 297.0 & 45177.4 & 0.10582 & 2806.7 & 152.11 \\
+longbench & 128 & 297.87 & 41823.1 & 0.09809 & 3036.9 & 140.41 \\
+longbench & 256 & 298.33 & 40653.6 & 0.09523 & 3132.7 & 136.27 \\
+\bottomrule
+\end{tabular}
+\end{table}
+\section*{CUPTI attached, PM sampling off (cupti-idle)}
+\begin{table}[H]\centering\footnotesize
+\caption{CUPTI attached, PM sampling off (cupti-idle) -- NVIDIA GeForce RTX 5090 (apl18)}\label{tab:cupti_on:NVIDIA GeFor}
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 462.41 & 18264.8 & 0.04023 & 11493.7 & 39.5 & 1.03 & 1.03 & -0.0 & 0.0 & 1.03 &  \\
+alpaca & 128 & 491.17 & 13746.6 & 0.03018 & 16275.3 & 27.99 & -0.26 & 0.15 & -0.4 & 0.34 & 0.08 &  \\
+alpaca & 256 & 485.07 & 11764.5 & 0.02581 & 18792.6 & 24.25 & -0.13 & 0.03 & -0.15 & -0.29 & -0.42 &  \\
+longbench & 64 & 526.05 & 69934.2 & 0.16357 & 3216.0 & 132.94 & 0.09 & 0.2 & -0.11 & 0.17 & 0.26 &  \\
+longbench & 128 & 545.22 & 66537.3 & 0.15616 & 3491.4 & 122.04 & -0.05 & -0.01 & -0.03 & 0.03 & -0.01 &  \\
+longbench & 256 & 548.67 & 67368.5 & 0.15702 & 3494.4 & 122.78 & -0.15 & -0.18 & 0.04 & 0.04 & -0.11 &  \\
+\midrule
+mean &  &  &  &  &  &  & 0.09 & 0.2 & -0.11 & 0.05 & 0.14 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\footnotesize
+\caption{CUPTI attached, PM sampling off (cupti-idle) -- NVIDIA GeForce RTX 4070 Ti (des02)}\label{tab:cupti_on:NVIDIA GeFor}
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 193.83 & 23644.5 & 0.05153 & 3761.3 & 121.99 & 0.53 & 0.53 & 0.01 & -0.01 & 0.53 &  \\
+alpaca & 128 & 188.9 & 16524.7 & 0.03612 & 5229.7 & 87.48 & 0.06 & -0.18 & 0.24 & 0.2 & 0.26 &  \\
+alpaca & 256 & 201.03 & 18170.6 & 0.04002 & 5023.1 & 90.39 & 0.08 & 0.33 & -0.25 & -0.3 & -0.22 &  \\
+longbench & 64 & 217.06 & 98700.2 & 0.23103 & 939.5 & 454.72 & 0.14 & 0.15 & -0.01 & 0.01 & 0.15 &  \\
+longbench & 128 & 219.7 & 102041.4 & 0.23706 & 926.8 & 464.45 & -0.11 & -0.5 & 0.39 & -0.27 & -0.39 &  \\
+longbench & 256 & 221.55 & 105220.9 & 0.24627 & 899.6 & 474.93 & -0.09 & 0.03 & -0.12 & 0.12 & 0.03 &  \\
+\midrule
+mean &  &  &  &  &  &  & 0.1 & 0.06 & 0.04 & -0.04 & 0.06 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\footnotesize
+\caption{CUPTI attached, PM sampling off (cupti-idle) -- NVIDIA A100 80GB PCIe (apl11)}\label{tab:cupti_on:NVIDIA A100 }
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 293.14 & 14584.9 & 0.03207 & 9141.3 & 49.75 & -0.08 & 0.03 & -0.11 & 0.43 & 0.35 &  \\
+alpaca & 128 & 293.34 & 9883.7 & 0.02164 & 13558.1 & 33.69 & 1.06 & 0.57 & 0.48 & -0.48 & 0.57 &  \\
+alpaca & 256 & 293.75 & 8039.3 & 0.01772 & 16574.0 & 27.37 & -0.06 & 0.34 & -0.4 & -0.23 & -0.29 &  \\
+longbench & 64 & 297.06 & 45118.4 & 0.1062 & 2797.2 & 151.88 & 0.02 & 0.36 & -0.34 & -0.15 & -0.13 &  \\
+longbench & 128 & 297.76 & 41818.7 & 0.09846 & 3024.2 & 140.44 & -0.04 & 0.38 & -0.42 & 0.03 & -0.01 &  \\
+longbench & 256 & 298.32 & 40639.1 & 0.0952 & 3133.7 & 136.23 & -0.01 & -0.04 & 0.03 & -0.03 & -0.04 &  \\
+\midrule
+mean &  &  &  &  &  &  & 0.15 & 0.27 & -0.13 & -0.07 & 0.07 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\section*{PM sampling every 250 ms}
+\begin{table}[H]\centering\footnotesize
+\caption{PM sampling every 250 ms -- NVIDIA GeForce RTX 5090 (apl18)}\label{tab:cupti_pm_250ms:NVIDIA GeFor}
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 548.14 & 21671.5 & 0.04773 & 11483.0 & 39.54 & 19.76 & 19.88 & -0.09 & 0.09 & 19.88 & 292 \\
+alpaca & 128 & 570.54 & 15947.3 & 0.03504 & 16281.4 & 27.95 & 15.86 & 16.29 & -0.37 & 0.21 & 16.1 & 245 \\
+alpaca & 256 & 561.22 & 13669.2 & 0.03007 & 18661.6 & 24.36 & 15.55 & 16.54 & -0.85 & 0.13 & 15.7 & 231 \\
+longbench & 64 & 584.54 & 78440.2 & 0.18358 & 3184.1 & 134.19 & 11.22 & 12.45 & -1.1 & 1.11 & 12.45 & 669 \\
+longbench & 128 & 593.38 & 73300.4 & 0.17202 & 3449.5 & 123.53 & 8.78 & 10.14 & -1.23 & 1.26 & 10.15 & 626 \\
+longbench & 256 & 592.41 & 73664.0 & 0.17158 & 3452.8 & 124.35 & 7.81 & 9.07 & -1.16 & 1.31 & 9.23 & 630 \\
+\midrule
+mean &  &  &  &  &  &  & 13.16 & 14.06 & -0.8 & 0.68 & 13.92 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\footnotesize
+\caption{PM sampling every 250 ms -- NVIDIA GeForce RTX 4070 Ti (des02)}\label{tab:cupti_pm_250ms:NVIDIA GeFor}
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 212.62 & 25933.5 & 0.05652 & 3761.9 & 121.97 & 10.28 & 10.26 & 0.02 & -0.02 & 10.26 & 566 \\
+alpaca & 128 & 207.13 & 18189.9 & 0.03983 & 5200.2 & 87.82 & 9.72 & 10.07 & -0.32 & 0.59 & 10.36 & 429 \\
+alpaca & 256 & 219.17 & 19866.3 & 0.04369 & 5016.0 & 90.64 & 9.11 & 9.54 & -0.39 & -0.02 & 9.1 & 441 \\
+longbench & 64 & 236.17 & 109168.9 & 0.25453 & 927.9 & 462.25 & 8.96 & 10.33 & -1.24 & 1.66 & 10.77 & 1923 \\
+longbench & 128 & 238.7 & 111889.6 & 0.26208 & 910.8 & 468.75 & 8.52 & 10.0 & -1.34 & 0.65 & 9.23 & 1949 \\
+longbench & 256 & 239.53 & 117350.8 & 0.27396 & 874.3 & 489.93 & 8.02 & 11.28 & -2.92 & 3.28 & 11.56 & 2036 \\
+\midrule
+mean &  &  &  &  &  &  & 9.1 & 10.25 & -1.03 & 1.02 & 10.21 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\footnotesize
+\caption{PM sampling every 250 ms -- NVIDIA A100 80GB PCIe (apl11)}\label{tab:cupti_pm_250ms:NVIDIA A100 }
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 293.79 & 14709.6 & 0.03232 & 9091.0 & 50.07 & 0.14 & 0.81 & -0.66 & 1.07 & 1.21 & 990 \\
+alpaca & 128 & 292.29 & 9956.8 & 0.02184 & 13383.6 & 34.06 & 0.7 & 1.52 & -0.81 & 0.62 & 1.32 & 757 \\
+alpaca & 256 & 295.75 & 8174.2 & 0.01803 & 16407.4 & 27.64 & 0.62 & 2.05 & -1.41 & 0.76 & 1.38 & 659 \\
+longbench & 64 & 297.48 & 45659.7 & 0.10734 & 2771.3 & 153.49 & 0.16 & 1.44 & -1.26 & 0.9 & 1.07 & 2166 \\
+longbench & 128 & 297.96 & 42304.2 & 0.09956 & 2992.6 & 141.98 & 0.03 & 1.51 & -1.46 & 1.12 & 1.15 & 1991 \\
+longbench & 256 & 298.45 & 41136.1 & 0.09636 & 3097.2 & 137.83 & 0.04 & 1.19 & -1.13 & 1.15 & 1.19 & 1919 \\
+\midrule
+mean &  &  &  &  &  &  & 0.28 & 1.42 & -1.12 & 0.94 & 1.22 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\section*{PM sampling every 500 ms}
+\begin{table}[H]\centering\footnotesize
+\caption{PM sampling every 500 ms -- NVIDIA GeForce RTX 5090 (apl18)}\label{tab:cupti_pm_500ms:NVIDIA GeFor}
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 551.0 & 21782.8 & 0.04807 & 11461.3 & 39.53 & 20.39 & 20.73 & -0.28 & 0.09 & 20.49 & 145 \\
+alpaca & 128 & 571.29 & 15910.8 & 0.03507 & 16291.5 & 27.85 & 16.01 & 16.37 & -0.3 & -0.15 & 15.84 & 122 \\
+alpaca & 256 & 565.67 & 13800.8 & 0.03014 & 18767.2 & 24.4 & 16.47 & 16.81 & -0.29 & 0.3 & 16.82 & 115 \\
+longbench & 64 & 584.91 & 78527.7 & 0.18379 & 3182.6 & 134.26 & 11.29 & 12.58 & -1.15 & 1.16 & 12.58 & 333 \\
+longbench & 128 & 593.94 & 73334.8 & 0.17222 & 3448.8 & 123.47 & 8.89 & 10.27 & -1.25 & 1.21 & 10.2 & 312 \\
+longbench & 256 & 592.6 & 73685.1 & 0.17162 & 3452.9 & 124.34 & 7.85 & 9.11 & -1.15 & 1.31 & 9.26 & 314 \\
+\midrule
+mean &  &  &  &  &  &  & 13.48 & 14.31 & -0.74 & 0.65 & 14.2 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\footnotesize
+\caption{PM sampling every 500 ms -- NVIDIA GeForce RTX 4070 Ti (des02)}\label{tab:cupti_pm_500ms:NVIDIA GeFor}
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 212.74 & 25963.7 & 0.05659 & 3759.6 & 122.04 & 10.34 & 10.39 & -0.04 & 0.04 & 10.39 & 282 \\
+alpaca & 128 & 207.38 & 18160.5 & 0.03985 & 5203.8 & 87.57 & 9.86 & 10.13 & -0.25 & 0.3 & 10.18 & 214 \\
+alpaca & 256 & 219.45 & 19878.1 & 0.04367 & 5025.0 & 90.58 & 9.26 & 9.49 & -0.21 & -0.09 & 9.16 & 220 \\
+longbench & 64 & 236.1 & 109140.2 & 0.25446 & 927.8 & 462.27 & 8.92 & 10.3 & -1.25 & 1.67 & 10.74 & 959 \\
+longbench & 128 & 238.97 & 111982.3 & 0.26229 & 911.1 & 468.61 & 8.65 & 10.09 & -1.31 & 0.62 & 9.32 & 971 \\
+longbench & 256 & 240.08 & 115193.9 & 0.26993 & 889.4 & 479.82 & 8.27 & 9.64 & -1.25 & 1.15 & 9.51 & 999 \\
+\midrule
+mean &  &  &  &  &  &  & 9.22 & 10.01 & -0.72 & 0.61 & 9.88 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\footnotesize
+\caption{PM sampling every 500 ms -- NVIDIA A100 80GB PCIe (apl11)}\label{tab:cupti_pm_500ms:NVIDIA A100 }
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 294.11 & 14671.3 & 0.03243 & 9069.8 & 49.88 & 0.25 & 1.15 & -0.89 & 0.69 & 0.95 & 979 \\
+alpaca & 128 & 294.3 & 10009.0 & 0.02196 & 13404.3 & 34.01 & 1.39 & 2.06 & -0.66 & 0.46 & 1.85 & 750 \\
+alpaca & 256 & 295.51 & 8235.9 & 0.01795 & 16467.1 & 27.87 & 0.54 & 1.6 & -1.05 & 1.6 & 2.14 & 668 \\
+longbench & 64 & 298.07 & 45721.1 & 0.10749 & 2773.1 & 153.39 & 0.36 & 1.58 & -1.2 & 0.84 & 1.2 & 2160 \\
+longbench & 128 & 298.43 & 42419.7 & 0.09944 & 3001.1 & 142.14 & 0.19 & 1.38 & -1.18 & 1.24 & 1.43 & 1994 \\
+longbench & 256 & 298.41 & 41120.9 & 0.09633 & 3097.9 & 137.8 & 0.03 & 1.15 & -1.11 & 1.12 & 1.15 & 1936 \\
+\midrule
+mean &  &  &  &  &  &  & 0.46 & 1.49 & -1.01 & 0.99 & 1.45 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\section*{PM sampling every 1000 ms}
+\begin{table}[H]\centering\footnotesize
+\caption{PM sampling every 1000 ms -- NVIDIA GeForce RTX 5090 (apl18)}\label{tab:cupti_pm_1000ms:NVIDIA GeFor}
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 550.79 & 21771.1 & 0.048 & 11474.5 & 39.53 & 20.34 & 20.55 & -0.17 & 0.07 & 20.43 & 72 \\
+alpaca & 128 & 574.42 & 16061.7 & 0.03518 & 16328.2 & 27.96 & 16.65 & 16.74 & -0.08 & 0.25 & 16.94 & 61 \\
+alpaca & 256 & 566.61 & 13836.1 & 0.03019 & 18768.7 & 24.42 & 16.66 & 16.99 & -0.28 & 0.39 & 17.12 & 57 \\
+longbench & 64 & 584.09 & 78382.2 & 0.18339 & 3185.0 & 134.2 & 11.13 & 12.33 & -1.07 & 1.11 & 12.37 & 166 \\
+longbench & 128 & 593.17 & 73249.4 & 0.17197 & 3449.3 & 123.49 & 8.75 & 10.11 & -1.24 & 1.22 & 10.07 & 155 \\
+longbench & 256 & 593.22 & 73776.8 & 0.17184 & 3452.2 & 124.37 & 7.96 & 9.24 & -1.17 & 1.33 & 9.4 & 156 \\
+\midrule
+mean &  &  &  &  &  &  & 13.58 & 14.33 & -0.67 & 0.73 & 14.39 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\footnotesize
+\caption{PM sampling every 1000 ms -- NVIDIA GeForce RTX 4070 Ti (des02)}\label{tab:cupti_pm_1000ms:NVIDIA GeFor}
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 212.99 & 25992.1 & 0.05665 & 3759.9 & 122.03 & 10.47 & 10.51 & -0.03 & 0.03 & 10.51 & 140 \\
+alpaca & 128 & 207.15 & 18215.1 & 0.03991 & 5190.3 & 87.93 & 9.73 & 10.29 & -0.51 & 0.72 & 10.52 & 107 \\
+alpaca & 256 & 219.39 & 19867.8 & 0.04367 & 5023.6 & 90.56 & 9.22 & 9.48 & -0.24 & -0.11 & 9.1 & 110 \\
+longbench & 64 & 235.96 & 109129.6 & 0.25443 & 927.4 & 462.5 & 8.86 & 10.29 & -1.3 & 1.72 & 10.73 & 478 \\
+longbench & 128 & 238.85 & 111941.5 & 0.2622 & 910.9 & 468.67 & 8.59 & 10.05 & -1.32 & 0.63 & 9.28 & 484 \\
+longbench & 256 & 239.83 & 115330.3 & 0.27025 & 887.4 & 480.88 & 8.16 & 9.77 & -1.47 & 1.37 & 9.64 & 496 \\
+\midrule
+mean &  &  &  &  &  &  & 9.17 & 10.06 & -0.81 & 0.73 & 9.96 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\footnotesize
+\caption{PM sampling every 1000 ms -- NVIDIA A100 80GB PCIe (apl11)}\label{tab:cupti_pm_1000ms:NVIDIA A100 }
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 294.41 & 14708.7 & 0.03246 & 9070.3 & 49.96 & 0.35 & 1.25 & -0.89 & 0.85 & 1.2 & 987 \\
+alpaca & 128 & 294.36 & 10032.3 & 0.022 & 13380.1 & 34.08 & 1.41 & 2.26 & -0.84 & 0.67 & 2.09 & 750 \\
+alpaca & 256 & 294.27 & 8193.6 & 0.01797 & 16374.1 & 27.84 & 0.11 & 1.75 & -1.61 & 1.5 & 1.62 & 661 \\
+longbench & 64 & 297.85 & 45688.3 & 0.10745 & 2772.1 & 153.39 & 0.29 & 1.54 & -1.23 & 0.84 & 1.13 & 2160 \\
+longbench & 128 & 298.45 & 42474.0 & 0.09957 & 2997.4 & 142.32 & 0.19 & 1.51 & -1.3 & 1.36 & 1.56 & 2005 \\
+longbench & 256 & 298.54 & 41164.7 & 0.09651 & 3093.3 & 137.89 & 0.07 & 1.34 & -1.26 & 1.19 & 1.26 & 1928 \\
+\midrule
+mean &  &  &  &  &  &  & 0.4 & 1.61 & -1.19 & 1.07 & 1.48 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\section*{PM sampling every 2000 ms}
+\begin{table}[H]\centering\footnotesize
+\caption{PM sampling every 2000 ms -- NVIDIA GeForce RTX 5090 (apl18)}\label{tab:cupti_pm_2000ms:NVIDIA GeFor}
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 551.5 & 21780.2 & 0.04797 & 11495.8 & 39.49 & 20.5 & 20.48 & 0.02 & -0.02 & 20.48 & 36 \\
+alpaca & 128 & 573.62 & 16017.0 & 0.0352 & 16293.9 & 27.92 & 16.49 & 16.82 & -0.29 & 0.11 & 16.61 & 30 \\
+alpaca & 256 & 563.61 & 13749.9 & 0.03019 & 18670.8 & 24.4 & 16.04 & 16.98 & -0.8 & 0.29 & 16.39 & 29 \\
+longbench & 64 & 584.29 & 78426.4 & 0.18355 & 3183.2 & 134.23 & 11.17 & 12.43 & -1.13 & 1.14 & 12.43 & 82 \\
+longbench & 128 & 594.18 & 73373.0 & 0.17231 & 3448.3 & 123.49 & 8.93 & 10.33 & -1.27 & 1.22 & 10.26 & 77 \\
+longbench & 256 & 592.87 & 73719.4 & 0.1717 & 3452.8 & 124.34 & 7.9 & 9.16 & -1.15 & 1.31 & 9.31 & 77 \\
+\midrule
+mean &  &  &  &  &  &  & 13.51 & 14.37 & -0.77 & 0.68 & 14.25 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\footnotesize
+\caption{PM sampling every 2000 ms -- NVIDIA GeForce RTX 4070 Ti (des02)}\label{tab:cupti_pm_2000ms:NVIDIA GeFor}
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 213.21 & 26023.6 & 0.05672 & 3759.1 & 122.06 & 10.58 & 10.64 & -0.05 & 0.05 & 10.64 & 69 \\
+alpaca & 128 & 207.79 & 18176.6 & 0.03978 & 5223.6 & 87.48 & 10.07 & 9.93 & 0.13 & 0.19 & 10.28 & 53 \\
+alpaca & 256 & 219.25 & 19843.7 & 0.04366 & 5021.2 & 90.51 & 9.15 & 9.46 & -0.28 & -0.17 & 8.97 & 55 \\
+longbench & 64 & 236.04 & 109116.3 & 0.25449 & 927.5 & 462.27 & 8.9 & 10.31 & -1.28 & 1.67 & 10.72 & 237 \\
+longbench & 128 & 238.92 & 111969.5 & 0.26226 & 911.0 & 468.65 & 8.63 & 10.08 & -1.32 & 0.63 & 9.31 & 240 \\
+longbench & 256 & 239.72 & 115519.6 & 0.2707 & 885.5 & 481.9 & 8.11 & 9.95 & -1.68 & 1.59 & 9.82 & 246 \\
+\midrule
+mean &  &  &  &  &  &  & 9.24 & 10.06 & -0.75 & 0.66 & 9.96 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\begin{table}[H]\centering\footnotesize
+\caption{PM sampling every 2000 ms -- NVIDIA A100 80GB PCIe (apl11)}\label{tab:cupti_pm_2000ms:NVIDIA A100 }
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+dataset & batch & P (W) & E (J) & J/tok & tok/s & dur (s) & $\Delta$P \% & $\Delta$J/tok \% & $\Delta$tok/s \% & $\Delta$dur \% & $\Delta$E \% & PM samples \\
+\midrule
+alpaca & 64 & 295.48 & 14727.2 & 0.03259 & 9065.6 & 49.84 & 0.72 & 1.67 & -0.94 & 0.61 & 1.33 & 980 \\
+alpaca & 128 & 293.36 & 9970.5 & 0.0218 & 13456.6 & 33.99 & 1.06 & 1.34 & -0.27 & 0.39 & 1.46 & 756 \\
+alpaca & 256 & 294.16 & 8184.7 & 0.01784 & 16487.6 & 27.82 & 0.08 & 1.01 & -0.92 & 1.43 & 1.51 & 669 \\
+longbench & 64 & 298.1 & 45700.5 & 0.10774 & 2766.8 & 153.3 & 0.37 & 1.82 & -1.42 & 0.78 & 1.16 & 2155 \\
+longbench & 128 & 298.12 & 42363.6 & 0.09975 & 2988.7 & 142.1 & 0.08 & 1.7 & -1.59 & 1.21 & 1.29 & 1990 \\
+longbench & 256 & 298.01 & 41074.0 & 0.09622 & 3097.3 & 137.83 & -0.11 & 1.03 & -1.13 & 1.14 & 1.03 & 1913 \\
+\midrule
+mean &  &  &  &  &  &  & 0.37 & 1.43 & -1.04 & 0.93 & 1.3 &  \\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{document}
