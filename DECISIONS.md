@@ -482,3 +482,20 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - Paths: ~/cupti_profiling_qwen3_2b/ (534 files, 166 MB) and ~/cupti_profiling_qwen3_2b.zip
   (103257257 B, md5 8d3b2adc57030f44183677ca320a085b, matches box copy /workspace/cupti_profiling_qwen3_2b.zip; per-file md5 list identical).
   Package itself not committed (traces too large); only this log entry.
+
+## 2026-11-19 11:30 CET — Kineto trace diff baseline vs CUPTI PM 250 ms (Qwen3.5-2B alpaca b256; read-only, no GPU runs)
+- Added cupti_profiling_qwen3_2b/analysis/ (README_trace_diff.md, trace_diff_{apl18_rtx5090,des02_rtx4070ti,apl11_a100}.csv, scripts).
+  Both arms profile the same ~500-step window (5090 502/502 steps, 113.4k/113.3k tokens).
+- The sampler injects no launches: all API events are on the EngineCore thread, there are no cupti/pm names, and decode-step launch counts
+  are identical (5090: 27.06/step in both). CUDA graphs are captured in every arm (campaign.log: PIECEWISE 51 + FULL 2/35; enforce_eager=False,
+  FULL_AND_PIECEWISE); cudaGraphLaunch 524/524 on the 5090.
+- The only systematic difference: the last node of each graph replay is a kernel `memcpy32_post`/`memcpy128` in baseline but a `Memcpy DtoD`
+  record with the sampler on (5090 +499 gpu_memcpy / -499 kernels, same 0.96 us). This is a relabelling, not extra work, and it shows up in
+  alpaca_b64 and longbench_b256 too.
+- The other deltas come from prefill-step batching and cuBLASLt kernel choice: 5090 +48 cuLaunchKernel/-48 cuLaunchKernelEx; 4070 Ti +230 launches (+0.46%),
+  all in mixed steps.
+- GPU busy per step: +0.14% (5090), -0.8% (4070 Ti). cudaGraphLaunch CPU time +8% (5090) / +3.6% (4070 Ti), which does not lengthen steps
+  (5090 step period +0.09%).
+- A100 CUPTI trace: no API or kernel events (MULTIPLE_SUBSCRIBERS); only cpu_op compared (+3.9% ops/step from 4 vs 3 prefill steps).
+- apl18 ~/cupti_profiling_qwen3_2b{/,.zip,_light.zip}: full zip md5 57fbb46449583664c6f55644ab475395,
+  light zip md5 8242fad8966d2c4307fe6177ecc3da0a, both identical to the box copies.
