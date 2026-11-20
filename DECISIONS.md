@@ -525,3 +525,9 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   start, the same style (one NVML power line, PM-on shading, y 0..600/366/300 W). Idle-zoom figures were deleted and their PDF sections removed.
   Tex/pdf rebuilt (tables/CSVs unchanged). Scripts: scripts/onoff_simple_figs.py, build_onoff_tex.py, onoff_gen_window.json.
 - Zip md5 3dabdbc7ceb727d34f10fe7e18fad9b2 (box = ~/ = exports). The three folders are identical (286 files).
+
+## 2026-11-20 12:47 CET — on_off_test zoom figures deleted (Deniz: "please delete the zooms")
+- Removed {apl18,des02,apl11}_load_zoom.{png,pdf} from on_off_test/figures in all copies (box, ~/cupti_experiments_qwen3_2b, exports);
+  no *zoom* files remain. on_off_test.tex/.pdf rebuilt with the three generation-window overviews only (6 pages).
+  README and scripts (onoff_simple_figs.py, build_onoff_tex.py) updated. CSVs and tables unchanged.
+- Zip md5 0c7ea9e5736517237bfd873012eadd91 (box = ~/ = exports). The three folders are identical (280 files).

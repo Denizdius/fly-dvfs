@@ -78,7 +78,7 @@ for tag in ("apl18", "des02", "apl11"):
     o += [r"\bottomrule\end{tabular}\end{table}"]
 o.append(r"\section{Figures}")
 o.append(r"\noindent Figures show only the generation window (TokenPowerBench start\_time..end\_time); time is re-zeroed at generation start. Idle and model-load periods are not plotted.")
-TT = {"overview": "whole generation window", "load_zoom": "four on/off cycles in the middle of generation"}
+TT = {"overview": "whole generation window"}
 GW = json.load(open("onoff_gen_window.json"))
 PL = {"apl18": "600 W", "des02": "366 W", "apl11": "300 W"}
 for tag in ("apl18", "des02", "apl11"):

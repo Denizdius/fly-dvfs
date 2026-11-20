@@ -30,10 +30,7 @@ for tag, (run, name, plim) in RUNS.items():
         ax.legend([Patch(color="tab:orange", alpha=0.35)], ["PM sampling on"], fontsize=8, loc="lower right", bbox_to_anchor=(1.0, 1.0), frameon=False, borderaxespad=0.2)
         f.tight_layout(); p = f"{FIG}/{fname}"; f.savefig(p + ".png", dpi=140); f.savefig(p + ".pdf"); plt.close(f)
     fig(g0, g1, f"{tag}_overview", f"{name}: power during generation (alpaca b64), PM sampling 5 s on / 5 s off")
-    inside = on[(on.start >= g0 + 3) & (on.stop <= g1 - 3)]
-    a = inside.start.iloc[max(len(inside) // 2 - 2, 0)] - 3
-    fig(a, min(a + 40, g1), f"{tag}_load_zoom", f"{name}: power during generation (alpaca b64), four on/off cycles")
-    print(tag, "gen window %.2f..%.2f s after logger start, %.2f s; PM-on windows inside %d; zoom %.1f..%.1f s" % (g0, g1, g1 - g0, ((on.stop > g0) & (on.start < g1)).sum(), a - g0, min(a + 40, g1) - g0))
+    print(tag, "gen window %.2f..%.2f s after logger start, %.2f s; PM-on windows inside %d" % (g0, g1, g1 - g0, ((on.stop > g0) & (on.start < g1)).sum()))
     dur = on.stop - on.start; off = on.start.shift(-1) - on.stop
     print(tag, len(on), "on med %.2f [%.2f..%.2f]" % (dur.median(), dur.min(), dur.max()), "off med %.2f [%.2f..%.2f]" % (off.median(), off.min(), off.max()))
 
