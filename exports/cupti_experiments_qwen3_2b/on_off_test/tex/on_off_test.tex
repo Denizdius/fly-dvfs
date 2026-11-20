@@ -135,41 +135,30 @@ ctx\_only\_last10s & 76.63 & 76.39 & 1410 & 1512 & 0.0 \\
 noproc\_tail & 55.69 & 55.5 & 210 & 1512 & 0.0 \\
 \bottomrule\end{tabular}\end{table}
 \section{Figures}
+\noindent Figures show only the generation window (TokenPowerBench start\_time..end\_time); time is re-zeroed at generation start. Idle and model-load periods are not plotted.
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl18_overview.pdf}
-\caption{RTX 5090 (apl18), full run. NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (600 W).}
-\end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=\textwidth]{apl18_idle_zoom.pdf}
-\caption{RTX 5090 (apl18), idle, four on/off cycles. NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (600 W).}
+\caption{RTX 5090 (apl18), whole generation window (vLLM generation, alpaca b64; generation lasted 79.0 s; t = 0 at generation start = TokenPowerBench start\_time, model load, warm-up and idle excluded). NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (600 W).}
 \end{figure}
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl18_load_zoom.pdf}
-\caption{RTX 5090 (apl18), vLLM inference (alpaca b64), four on/off cycles. NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (600 W).}
+\caption{RTX 5090 (apl18), four on/off cycles in the middle of generation (vLLM generation, alpaca b64; generation lasted 79.0 s; t = 0 at generation start = TokenPowerBench start\_time, model load, warm-up and idle excluded). NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (600 W).}
 \end{figure}
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{des02_overview.pdf}
-\caption{RTX 4070 Ti (des02), full run. NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (366 W).}
-\end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=\textwidth]{des02_idle_zoom.pdf}
-\caption{RTX 4070 Ti (des02), idle, four on/off cycles. NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (366 W).}
+\caption{RTX 4070 Ti (des02), whole generation window (vLLM generation, alpaca b64; generation lasted 243.9 s; t = 0 at generation start = TokenPowerBench start\_time, model load, warm-up and idle excluded). NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (366 W).}
 \end{figure}
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{des02_load_zoom.pdf}
-\caption{RTX 4070 Ti (des02), vLLM inference (alpaca b64), four on/off cycles. NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (366 W).}
+\caption{RTX 4070 Ti (des02), four on/off cycles in the middle of generation (vLLM generation, alpaca b64; generation lasted 243.9 s; t = 0 at generation start = TokenPowerBench start\_time, model load, warm-up and idle excluded). NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (366 W).}
 \end{figure}
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl11_overview.pdf}
-\caption{A100 80GB PCIe (apl11), full run. NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (300 W).}
-\end{figure}
-\begin{figure}[H]\centering
-\includegraphics[width=\textwidth]{apl11_idle_zoom.pdf}
-\caption{A100 80GB PCIe (apl11), idle, four on/off cycles. NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (300 W).}
+\caption{A100 80GB PCIe (apl11), whole generation window (vLLM generation, alpaca b64; generation lasted 100.0 s; t = 0 at generation start = TokenPowerBench start\_time, model load, warm-up and idle excluded). NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (300 W).}
 \end{figure}
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl11_load_zoom.pdf}
-\caption{A100 80GB PCIe (apl11), vLLM inference (alpaca b64), four on/off cycles. NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (300 W).}
+\caption{A100 80GB PCIe (apl11), four on/off cycles in the middle of generation (vLLM generation, alpaca b64; generation lasted 100.0 s; t = 0 at generation start = TokenPowerBench start\_time, model load, warm-up and idle excluded). NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit (300 W).}
 \end{figure}
 \clearpage\appendix\section{Per-cycle data}
 \subsection*{RTX 5090 (apl18)}

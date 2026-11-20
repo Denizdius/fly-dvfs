@@ -514,3 +514,14 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   README updated.
 - Zip cupti_experiments_qwen3_2b.zip md5 b5af8db8d8e6006b645e58cdd9448400 (box = ~/cupti_experiments_qwen3_2b.zip = exports copy).
   The folders on box, ~/ and exports/ are identical (per-file md5 list).
+
+## 2026-11-20 12:40 CET — on_off_test figures cropped to the generation window (Deniz: "only the generation part, starting from 0")
+- Generation window per GPU = TokenPowerBench bench/*/batch_64_result.json energy.start_time..end_time. These are time.monotonic,
+  the same CLOCK_MONOTONIC as nvml.csv/events.csv mono_ns. They exclude model load, CUDA-graph capture and warm-up, which happen
+  after the bench_start phase marker. Times are in seconds after logger start:
+  5090 211.24..290.26 (79.02 s, 8 PM-on windows); 4070 Ti 256.59..500.53 (243.94 s, 24); A100 304.79..404.82 (100.03 s, 11).
+  For comparison, bench_start/bench_end phase markers: 160.0/298.1, 160.0/504.6, 160.0/411.7.
+- Figures: overview = whole generation window and load_zoom = four cycles mid-generation. Both have the x-axis re-zeroed at generation
+  start, the same style (one NVML power line, PM-on shading, y 0..600/366/300 W). Idle-zoom figures were deleted and their PDF sections removed.
+  Tex/pdf rebuilt (tables/CSVs unchanged). Scripts: scripts/onoff_simple_figs.py, build_onoff_tex.py, onoff_gen_window.json.
+- Zip md5 3dabdbc7ceb727d34f10fe7e18fad9b2 (box = ~/ = exports). The three folders are identical (286 files).

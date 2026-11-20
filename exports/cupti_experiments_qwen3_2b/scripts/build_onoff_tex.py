@@ -77,12 +77,14 @@ for tag in ("apl18", "des02", "apl11"):
     o += [" & ".join(esc(v) for v in [k, v["P_W"], v["E_W"], v["SM"], v["MEM"], v["pstate"]]) + r" \\" for k, v in c.items()]
     o += [r"\bottomrule\end{tabular}\end{table}"]
 o.append(r"\section{Figures}")
-TT = {"overview": "full run", "idle_zoom": "idle, four on/off cycles", "load_zoom": "vLLM inference (alpaca b64), four on/off cycles"}
+o.append(r"\noindent Figures show only the generation window (TokenPowerBench start\_time..end\_time); time is re-zeroed at generation start. Idle and model-load periods are not plotted.")
+TT = {"overview": "whole generation window", "load_zoom": "four on/off cycles in the middle of generation"}
+GW = json.load(open("onoff_gen_window.json"))
 PL = {"apl18": "600 W", "des02": "366 W", "apl11": "300 W"}
 for tag in ("apl18", "des02", "apl11"):
     for k, v in TT.items():
         o += [r"\begin{figure}[H]\centering", r"\includegraphics[width=\textwidth]{" + f"{tag}_{k}.pdf" + "}",
-              r"\caption{" + esc(f"{SH[tag]}, {v}. NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit ({PL[tag]}).") + "}", r"\end{figure}"]
+              r"\caption{" + esc(f"{SH[tag]}, {v} (vLLM generation, alpaca b64; generation lasted {GW[tag][2]:.1f} s; t = 0 at generation start = TokenPowerBench start_time, model load, warm-up and idle excluded). NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit ({PL[tag]}).") + "}", r"\end{figure}"]
 o.append(r"\clearpage\appendix\section{Per-cycle data}")
 cols = ["cycle", "seg", "t_start", "t_stop", "P_offp", "P_on", "P_offn", "dE", "sm_mhz_on", "mem_mhz_on", "util_gpu_on"]
 ren = ["cycle", "segment", "t start s", "t stop s", "P off prev", "P on", "P off next", r"$\Delta$P W", "SM on", "Mem on", "util on"]
