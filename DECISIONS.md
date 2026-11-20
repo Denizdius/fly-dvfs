@@ -531,3 +531,13 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   no *zoom* files remain. on_off_test.tex/.pdf rebuilt with the three generation-window overviews only (6 pages).
   README and scripts (onoff_simple_figs.py, build_onoff_tex.py) updated. CSVs and tables unchanged.
 - Zip md5 0c7ea9e5736517237bfd873012eadd91 (box = ~/ = exports). The three folders are identical (280 files).
+
+## 2026-11-20 12:55 CET — TeX captions/prose trimmed (Deniz: "no over-explanation; just test, dataset, batch, GPU")
+- cupti_test_figures.tex, cupti_test_tables.tex, on_off_test.tex: removed the intro paragraphs and the figure notes; simple titles.
+  Captions now only name the test, dataset, batch and GPU, e.g. "Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: alpaca, batch 64,
+  RTX 5090 (apl18)" and "PM sampling on/off (5 s / 5 s): alpaca, batch 64, A100 80GB PCIe (apl11)". Power-step tables keep a short
+  "(Ectr invalid)" tag on the GeForce cards. All table contents and numbers are unchanged (diff: only caption/title/section/paragraph lines).
+- Image titles were already short (test, dataset, batch, GPU, model), so they were not changed.
+- PDFs rebuilt: cupti_test_tables 4 p, cupti_test_figures 12 p, on_off_test 5 p. Generators (scripts/build_tex.py, scripts/build_onoff_tex.py)
+  updated; build_tex.py no longer writes on_off_test.tex.
+- Zip md5 d6ede5103f0558a613177c303b86ed2b. ~/ and exports folders were replaced entirely from the zip; all three copies are identical (280 files).

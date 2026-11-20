@@ -4,9 +4,8 @@
 \usepackage[T1]{fontenc}
 \captionsetup{font=small}
 \setlength{\tabcolsep}{4pt}
-\title{CUPTI overhead campaign (18 Nov 2026), Qwen3.5-2B: tables}\author{fly-dvfs / grokbot export}\date{19 Nov 2026}
+\title{CUPTI test, Qwen3.5-2B: tables}\author{}\date{18 Nov 2026}
 \begin{document}\maketitle
-\noindent Model Qwen3.5-2B (TokenPowerBench, vLLM 0.31, 1024 prompts, 500 output tokens, gpu-mem-util 0.85), one rep per arm, clocks unlocked, code bece6f9 + cupti-only flag. Energy is NVML power integrated at 100 ms by the harness (primary source); the NVML total-energy counter was not logged in these runs, so no counter column is available. $\Delta$ columns are relative to the baseline of the same GPU and shape. GPUs: RTX 5090 (apl18), RTX 4070 Ti (des02), A100 80GB PCIe (apl11).
 
 \section*{Baseline (no CUPTI)}
 \begin{table}[H]\centering\footnotesize

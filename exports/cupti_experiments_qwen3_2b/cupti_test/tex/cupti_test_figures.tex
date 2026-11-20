@@ -4,102 +4,101 @@
 \usepackage[T1]{fontenc}
 \captionsetup{font=small}
 \setlength{\tabcolsep}{4pt}
-\title{CUPTI overhead campaign (18 Nov 2026), Qwen3.5-2B: power and clock timelines}\author{fly-dvfs / grokbot export}\date{19 Nov 2026}
+\title{CUPTI test, Qwen3.5-2B: figures}\author{}\date{18 Nov 2026}
 \graphicspath{{../all_arms_figures/}}
 \begin{document}\maketitle
-\noindent One figure per GPU and shape. Each overlays the baseline (black) with CUPTI attached / PM off (grey) and PM sampling at 250, 500, 1000 and 2000 ms. Top: NVML power (harness, 100 ms); middle: SM clock; bottom: memory clock; x = seconds since the benchmark's generate start. Y-axes run from 0 to the card limits. Legends give each arm's average power, mJ/token and duration. Per-arm figures (baseline vs one arm) are in each arm folder.
 
 \section*{RTX 5090 (apl18)}
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl18_alpaca_b64_all_arms.pdf}
-\caption{RTX 5090 (apl18), alpaca, batch 64, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (600 W, SM 3105 MHz, mem 14001 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: alpaca, batch 64, RTX 5090 (apl18)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl18_alpaca_b128_all_arms.pdf}
-\caption{RTX 5090 (apl18), alpaca, batch 128, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (600 W, SM 3105 MHz, mem 14001 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: alpaca, batch 128, RTX 5090 (apl18)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl18_alpaca_b256_all_arms.pdf}
-\caption{RTX 5090 (apl18), alpaca, batch 256, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (600 W, SM 3105 MHz, mem 14001 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: alpaca, batch 256, RTX 5090 (apl18)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl18_longbench_b64_all_arms.pdf}
-\caption{RTX 5090 (apl18), longbench, batch 64, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (600 W, SM 3105 MHz, mem 14001 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: longbench, batch 64, RTX 5090 (apl18)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl18_longbench_b128_all_arms.pdf}
-\caption{RTX 5090 (apl18), longbench, batch 128, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (600 W, SM 3105 MHz, mem 14001 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: longbench, batch 128, RTX 5090 (apl18)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl18_longbench_b256_all_arms.pdf}
-\caption{RTX 5090 (apl18), longbench, batch 256, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (600 W, SM 3105 MHz, mem 14001 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: longbench, batch 256, RTX 5090 (apl18)}
 \end{figure}
 
 \section*{RTX 4070 Ti (des02)}
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{des02_alpaca_b64_all_arms.pdf}
-\caption{RTX 4070 Ti (des02), alpaca, batch 64, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (366 W (max; dotted line = enforced 285 W), SM 3150 MHz, mem 10501 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: alpaca, batch 64, RTX 4070 Ti (des02)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{des02_alpaca_b128_all_arms.pdf}
-\caption{RTX 4070 Ti (des02), alpaca, batch 128, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (366 W (max; dotted line = enforced 285 W), SM 3150 MHz, mem 10501 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: alpaca, batch 128, RTX 4070 Ti (des02)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{des02_alpaca_b256_all_arms.pdf}
-\caption{RTX 4070 Ti (des02), alpaca, batch 256, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (366 W (max; dotted line = enforced 285 W), SM 3150 MHz, mem 10501 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: alpaca, batch 256, RTX 4070 Ti (des02)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{des02_longbench_b64_all_arms.pdf}
-\caption{RTX 4070 Ti (des02), longbench, batch 64, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (366 W (max; dotted line = enforced 285 W), SM 3150 MHz, mem 10501 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: longbench, batch 64, RTX 4070 Ti (des02)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{des02_longbench_b128_all_arms.pdf}
-\caption{RTX 4070 Ti (des02), longbench, batch 128, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (366 W (max; dotted line = enforced 285 W), SM 3150 MHz, mem 10501 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: longbench, batch 128, RTX 4070 Ti (des02)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{des02_longbench_b256_all_arms.pdf}
-\caption{RTX 4070 Ti (des02), longbench, batch 256, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (366 W (max; dotted line = enforced 285 W), SM 3150 MHz, mem 10501 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: longbench, batch 256, RTX 4070 Ti (des02)}
 \end{figure}
 
 \section*{A100 80GB PCIe (apl11)}
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl11_alpaca_b64_all_arms.pdf}
-\caption{A100 80GB PCIe (apl11), alpaca, batch 64, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (300 W, SM 1410 MHz, mem 1512 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: alpaca, batch 64, A100 80GB PCIe (apl11)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl11_alpaca_b128_all_arms.pdf}
-\caption{A100 80GB PCIe (apl11), alpaca, batch 128, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (300 W, SM 1410 MHz, mem 1512 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: alpaca, batch 128, A100 80GB PCIe (apl11)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl11_alpaca_b256_all_arms.pdf}
-\caption{A100 80GB PCIe (apl11), alpaca, batch 256, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (300 W, SM 1410 MHz, mem 1512 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: alpaca, batch 256, A100 80GB PCIe (apl11)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl11_longbench_b64_all_arms.pdf}
-\caption{A100 80GB PCIe (apl11), longbench, batch 64, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (300 W, SM 1410 MHz, mem 1512 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: longbench, batch 64, A100 80GB PCIe (apl11)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl11_longbench_b128_all_arms.pdf}
-\caption{A100 80GB PCIe (apl11), longbench, batch 128, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (300 W, SM 1410 MHz, mem 1512 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: longbench, batch 128, A100 80GB PCIe (apl11)}
 \end{figure}
 
 \begin{figure}[H]\centering
 \includegraphics[width=\textwidth]{apl11_longbench_b256_all_arms.pdf}
-\caption{A100 80GB PCIe (apl11), longbench, batch 256, 500 output tokens: baseline vs all CUPTI arms. Y-limits = card limits (300 W, SM 1410 MHz, mem 1512 MHz).}
+\caption{Baseline vs CUPTI on (PM off), PM 250/500/1000/2000 ms: longbench, batch 256, A100 80GB PCIe (apl11)}
 \end{figure}
 
 \end{document}

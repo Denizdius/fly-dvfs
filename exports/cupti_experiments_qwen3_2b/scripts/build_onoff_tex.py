@@ -38,15 +38,10 @@ LIM = {"apl18": "600 W, SM 3105 MHz, mem 14001 MHz", "des02": "366 W (max; dotte
 # ---------- on_off_test ----------
 OT = f"{ROOT}/on_off_test"; os.makedirs(f"{OT}/tex", exist_ok=True)
 tg = json.load(open("tgl_meta.json"))
-o = [r"\title{CUPTI PM sampling 5\,s on / 5\,s off test (19 Nov 2026), Qwen3.5-2B}\author{fly-dvfs / grokbot export}\date{19 Nov 2026}",
-     r"\graphicspath{{../figures/}}", r"\begin{document}\maketitle",
-     r"\noindent One run per GPU at default clocks (no locking): about 2 min idle, then vLLM inference (alpaca, batch 64, 2048 prompts, 500 output tokens), then idle, while PM sampling was enabled for 5\,s and disabled for 5\,s throughout. "
-     r"Window edges are the sampler's own cuptiPmSamplingStart/Stop timestamps (CLOCK\_MONOTONIC; cross-checked with ltrace). "
-     r"\textbf{Baseline:} the toggle test has no separate no-sampling run, so window rows use the PM-off windows of the same run as the baseline (per-cycle paired difference against the mean of the two adjacent off windows, 0.5\,s trimmed at each edge). "
-     r"Per-token metrics cannot be measured per 5\,s window; the whole-run row compares with the 18 Nov no-CUPTI baseline (alpaca b64, 1024 prompts), so only power, J/token and throughput are comparable there. "
-     r"Power is NVML power polled at 20\,ms (primary). The NVML total-energy counter is inconsistent on both GeForce cards in this test and is not used for them.", ""]
-o.append(r"\section{Main tables}")
-for fn, lab in (("baseline.csv", "Baseline: PM sampling off"), ("on_off_test.csv", "PM sampling 5 s on / 5 s off")):
+o = [r"\title{PM sampling on/off test (5\,s / 5\,s), Qwen3.5-2B}\author{}\date{19 Nov 2026}",
+     r"\graphicspath{{../figures/}}", r"\begin{document}\maketitle", ""]
+o.append(r"\section{Tables}")
+for fn, lab in (("baseline.csv", "PM off (baseline)"), ("on_off_test.csv", "PM sampling on/off (5 s / 5 s)")):
     for blk in read_blocks(f"{OT}/{fn}"):
         gpu = blk["meta"][0].replace("GPU: ", "")
         cols = ["segment", "windows", "avg_power_W", "energy_J", "energy_per_token_J", "throughput_tok_s", "duration_s"]
@@ -59,12 +54,12 @@ for fn, lab in (("baseline.csv", "Baseline: PM sampling off"), ("on_off_test.csv
             r = r[:]; v = r[si]
             v = ("idle (before)" if "before" in v else "inference, alpaca b64" if "vLLM" in v else "idle (after)" if "after" in v else "whole run, 5 s on/off" if "5 s on" in v else "whole run, no CUPTI (18 Nov)" if "no CUPTI" in v else v)
             r[si] = v + (" [PM off]" if "PM-off" in r[si] else " [PM on]" if "PM-on" in r[si] else ""); rows2.append(r)
-        o.append(table(hdr, rows2, cols, REN, esc(f"{lab} -- {gpu}"), f"tab:{fn}:{gpu[:12]}", size=r"\scriptsize", fit=True))
-o.append(r"\section{Power step with 95\% CI (all segments)}")
+        o.append(table(hdr, rows2, cols, REN, esc(f"{lab}: {SH[next(k for k in SH if k in gpu)]}"), f"tab:{fn}:{gpu[:12]}", size=r"\scriptsize", fit=True))
+o.append(r"\section{Power step (95\% CI)}")
 hdr = ["segment", "cycles", "P off W", "P on W", r"$\Delta$P W", "CI lo", "CI hi", r"$\Delta$P \%", "p", "SM off", "SM on", "Mem off", "Mem on", r"Ectr $\Delta$P W"]
 for tag in ("apl18", "des02", "apl11"):
     s = tg[tag]
-    lines = [r"\begin{table}[H]\centering\scriptsize", r"\caption{" + esc(f"{SH[tag]}: per-segment means; total cycles {s['n_cycles_total']}; trigger {', '.join(s['trigger'])}; energy counter " + ("consistent" if s["energy_counter_consistent"] else f"INCONSISTENT (counter mean {s['energy_counter_mean_W']} W vs power mean {s['power_mean_W']} W), Ectr column not usable")) + "}",
+    lines = [r"\begin{table}[H]\centering\scriptsize", r"\caption{" + esc(f"Power step per segment: {SH[tag]}" + ("" if s["energy_counter_consistent"] else " (Ectr invalid)")) + "}",
              r"\begin{tabular}{lrrrrrrrrrrrrr}\toprule", " & ".join(hdr) + r" \\\midrule"]
     for g in ("idle_pre", "load", "idle_post", "bench_other", "boundary"):
         x = s["segments"].get(g)
@@ -73,18 +68,17 @@ for tag in ("apl18", "des02", "apl11"):
     lines += [r"\bottomrule\end{tabular}\end{table}"]
     o += lines
     c = s["controls_W"]
-    o += [r"\begin{table}[H]\centering\scriptsize\caption{" + esc(f"{SH[tag]}: control segments (no process; CUDA context only)") + r"}\begin{tabular}{lrrrrr}\toprule control & P W & Ectr W & SM MHz & Mem MHz & pstate \\\midrule"]
+    o += [r"\begin{table}[H]\centering\scriptsize\caption{" + esc(f"Control segments: {SH[tag]}") + r"}\begin{tabular}{lrrrrr}\toprule control & P W & Ectr W & SM MHz & Mem MHz & pstate \\\midrule"]
     o += [" & ".join(esc(v) for v in [k, v["P_W"], v["E_W"], v["SM"], v["MEM"], v["pstate"]]) + r" \\" for k, v in c.items()]
     o += [r"\bottomrule\end{tabular}\end{table}"]
 o.append(r"\section{Figures}")
-o.append(r"\noindent Figures show only the generation window (TokenPowerBench start\_time..end\_time); time is re-zeroed at generation start. Idle and model-load periods are not plotted.")
 TT = {"overview": "whole generation window"}
 GW = json.load(open("onoff_gen_window.json"))
 PL = {"apl18": "600 W", "des02": "366 W", "apl11": "300 W"}
 for tag in ("apl18", "des02", "apl11"):
     for k, v in TT.items():
         o += [r"\begin{figure}[H]\centering", r"\includegraphics[width=\textwidth]{" + f"{tag}_{k}.pdf" + "}",
-              r"\caption{" + esc(f"{SH[tag]}, {v} (vLLM generation, alpaca b64; generation lasted {GW[tag][2]:.1f} s; t = 0 at generation start = TokenPowerBench start_time, model load, warm-up and idle excluded). NVML power over time (20 ms poll). Shaded = PM sampling on (sampler cuptiPmSamplingStart..Stop, about 4.9 s each); unshaded = PM sampling off (about 5.1 s). Y-axis 0 to the card's max power limit ({PL[tag]}).") + "}", r"\end{figure}"]
+              r"\caption{" + esc(f"PM sampling on/off (5 s / 5 s): alpaca, batch 64, {SH[tag]}") + "}", r"\end{figure}"]
 o.append(r"\clearpage\appendix\section{Per-cycle data}")
 cols = ["cycle", "seg", "t_start", "t_stop", "P_offp", "P_on", "P_offn", "dE", "sm_mhz_on", "mem_mhz_on", "util_gpu_on"]
 ren = ["cycle", "segment", "t start s", "t stop s", "P off prev", "P on", "P off next", r"$\Delta$P W", "SM on", "Mem on", "util on"]
