@@ -557,3 +557,16 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 ## 2026-11-20 14:50 CET — cupti_vectoradd_test: figures trimmed + TeX/PDF
 - plot_power.py: x from 0 to workload_end; y max 600 W (5090) / 285 W (4070 Ti, enforced limit). Figures regenerated.
 - tex/cupti_vectoradd_test.tex (summary table + 2 figures, short captions). Compiled unchanged with pdflatex (TinyTeX on the box) -> tex/cupti_vectoradd_test.pdf (2 pages).
+
+## 2026-11-20 16:45 CET — ratio campaign (observe only) launched on apl18 RTX 5090
+- Goal (Deniz): log the per-step prefill ratio = prefill / (prefill + decode) tokens for the whole application run, as data for a later on-the-fly mapping. No controller.
+- Observe only: there is no flydvfs controller and no nvidia-smi setter calls; the GPU stays at its default clocks and limit.
+  The snap_h2 scheduler hook (48-byte msgs) feeds scripts/grokbot/ratio_logger.py, which writes every step to steps.csv
+  (t, seq, total, decode = decode_seqs, prefill = total - decode, ratio, n_reqs, ctx_sum, waiting, running) and NVML power/SM clock every 100 ms to nvml.csv.
+- Matrix, 1 rep: Qwen3.5-2B, Qwen3.5-4B (/data/fly-dvfs/TokenPowerBench/Qwen/Qwen3.5-4B) and Qwen3.5-9B (/data/fly-dvfs/TokenPowerBench/Qwen3.5-9B)
+  x alpaca, longbench x b8,16,32,64,128,256, o500, 1024 samples. Standard shapes: max-model-len 2048 (alpaca) / 14848 (longbench), gpu util 0.85. Context is never shortened; a failure is recorded and skipped.
+- Order: model by model. Each model runs dummy alpaca b64 (discarded), alpaca b8..256, then dummy longbench b64, then longbench b8..256. There is 10 s of idle between executions.
+  LongBench uses the cached verified data.zip.
+- Runner: scripts/grokbot/chain_ratio.sh, detached. It waits until the GPU is free for 120 s, then starts container grokbot_ratio (dfvs:latest),
+  which runs scripts/grokbot/campaign_ratio.sh. Output: ratio_logs/<model>/<dataset>_b<batch>/ (dummies: dummy_<ds>_b64). Status: ratio_logs/campaign_status.txt.
+- Launched at 16:43. The first dummy (2B alpaca b64) finished exit 0: the hook was patched in EngineCore and 8037 steps were logged.
