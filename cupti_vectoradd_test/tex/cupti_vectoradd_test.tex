@@ -1,0 +1,35 @@
+\documentclass[11pt]{article}
+\usepackage[margin=2cm]{geometry}
+\usepackage{graphicx,booktabs}
+\title{CUPTI PM sampling vs native: vector add 100k}
+\date{}
+\begin{document}
+\maketitle
+\section*{Table}
+\begin{table}[h]
+\centering\small
+\begin{tabular}{llrrrrrr}
+\toprule
+GPU & arm & time (s) & avg power (W) & energy (J) & SM (MHz) & mem (MHz) & kernel/launch ($\mu$s)\\
+\midrule
+RTX 5090 (apl18) & native   & 25.539 & 340.01 & 8683.3  & 2894.0 & 13759.0 & 255.385\\
+RTX 5090 (apl18) & CUPTI PM & 25.545 & 421.55 & 10768.7 & 2881.3 & 13804.9 & 255.453\\
+RTX 5090 (apl18) & $\Delta$\% & +0.02 & +23.98 & +24.02 & $-$0.44 & +0.33 & +0.03\\
+\midrule
+RTX 4070 Ti (des02) & native   & 88.765 & 132.62 & 11772.0 & 2886.9 & 10217.7 & 887.646\\
+RTX 4070 Ti (des02) & CUPTI PM & 88.748 & 154.53 & 13714.1 & 2880.9 & 10252.0 & 887.480\\
+RTX 4070 Ti (des02) & $\Delta$\% & $-$0.02 & +16.52 & +16.50 & $-$0.21 & +0.34 & $-$0.02\\
+\bottomrule
+\end{tabular}
+\caption{Native vs CUPTI PM sampling: vector add 100k, RTX 5090 (apl18) and RTX 4070 Ti (des02)}
+\end{table}
+\section*{Figures}
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{../figures/power_apl18_rtx5090.pdf}
+\caption{Native vs CUPTI PM sampling: vector add 100k, RTX 5090 (apl18)}
+\end{figure}
+\begin{figure}[h]\centering
+\includegraphics[width=\linewidth]{../figures/power_des02_rtx4070ti.pdf}
+\caption{Native vs CUPTI PM sampling: vector add 100k, RTX 4070 Ti (des02)}
+\end{figure}
+\end{document}

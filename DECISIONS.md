@@ -553,3 +553,7 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - apl11 NOT used (user <other-user>); no apl11 folders.
 - Result: kernel time/duration unchanged (+-0.03%). Power during workload +81.5 W (+24.0%) on the 5090 and +21.9 W (+16.5%) on the 4070 Ti.
   Energy (power integral) changes by the same percentage. The NVML energy counter is invalid on GeForce and is not used.
+
+## 2026-11-20 14:50 CET — cupti_vectoradd_test: figures trimmed + TeX/PDF
+- plot_power.py: x from 0 to workload_end; y max 600 W (5090) / 285 W (4070 Ti, enforced limit). Figures regenerated.
+- tex/cupti_vectoradd_test.tex (summary table + 2 figures, short captions). Compiled unchanged with pdflatex (TinyTeX on the box) -> tex/cupti_vectoradd_test.pdf (2 pages).
