@@ -1,0 +1,5 @@
+name=NVIDIA GeForce RTX 4070 Ti
+driver=595.99.02
+enforced_power_limit_mw=285000
+max_power_limit_mw=366000
+period_ms=20

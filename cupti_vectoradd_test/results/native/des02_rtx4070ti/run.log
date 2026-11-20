@@ -1,0 +1,26 @@
+
+==========
+== CUDA ==
+==========
+
+CUDA Version 13.2.1
+
+Container image Copyright (c) 2016-2023, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+
+This container image and its contents are governed by the NVIDIA Deep Learning Container License.
+By pulling and using the container, you accept the terms and conditions of this license:
+https://developer.nvidia.com/ngc/nvidia-deep-learning-container-license
+
+A copy of this license is made available in this container at /NGC-DL-CONTAINER-LICENSE for your convenience.
+
+container nvcr.io/nvidia/cuda@sha256:44a9504c6dfb50b1241464241b02a93871928f373de6f5a644cf5fe9f080aa63
+Build cuda_13.2.r13.2/compiler.37668154_0
+/usr/local/cuda/lib64/libcupti.so.13
+/usr/local/cuda/lib64/libcupti.so.2026.1.1
+2026-11-20T13:14:38+00:00
+EXE vector_add_native
+MARK workload_start 694207150062449
+MARK workload_end 694295915054710
+LOOP_GPU_MS 88764.594 ITER 100000 PER_LAUNCH_US 887.646
+Result verification passed.
+EXIT 0

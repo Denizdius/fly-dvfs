@@ -1,0 +1,2 @@
+name, driver_version, power.limit [W], power.max_limit [W], clocks.current.sm [MHz], clocks.current.memory [MHz], clocks.applications.graphics [MHz], clocks.applications.memory [MHz]
+NVIDIA GeForce RTX 5090, 595.71.05, 600.00 W, 600.00 W, 195 MHz, 405 MHz, [Requested functionality has been deprecated], [Requested functionality has been deprecated]

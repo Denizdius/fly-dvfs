@@ -1,0 +1,2 @@
+arm,gpu,duration_s,avg_power_w,avg_power_nvml_usage_w,energy_j,energy_counter_j,avg_sm_mhz,avg_mem_mhz,max_mem_used_mib,avg_util_gpu,idle_power_before_w,nvml_samples_in_window,kernel_loop_gpu_ms,kernel_time_per_launch_us,iterations,verification,pm_samples,pm_stop_to_print_done_s
+cupti_pm,apl18_rtx5090,25.545,421.55,415.39,10768.7,6163.0,2881.3,13804.9,1387.3,98.0,4.95,1277,25545.303,255.453,100000,passed,1024669,0.123

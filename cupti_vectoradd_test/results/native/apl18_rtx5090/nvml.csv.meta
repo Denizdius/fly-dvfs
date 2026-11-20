@@ -1,0 +1,5 @@
+name=NVIDIA GeForce RTX 5090
+driver=595.71.05
+enforced_power_limit_mw=600000
+max_power_limit_mw=600000
+period_ms=20

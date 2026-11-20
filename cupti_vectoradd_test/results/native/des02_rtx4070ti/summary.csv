@@ -1,0 +1,2 @@
+arm,gpu,duration_s,avg_power_w,avg_power_nvml_usage_w,energy_j,energy_counter_j,avg_sm_mhz,avg_mem_mhz,max_mem_used_mib,avg_util_gpu,idle_power_before_w,nvml_samples_in_window,kernel_loop_gpu_ms,kernel_time_per_launch_us,iterations,verification,pm_samples,pm_stop_to_print_done_s
+native,des02_rtx4070ti,88.765,132.62,131.83,11772.0,6225.0,2886.9,10217.7,1109.9,99.7,7.35,4438,88764.594,887.646,100000,passed,,

@@ -1,0 +1,2 @@
+arm,gpu,duration_s,avg_power_w,avg_power_nvml_usage_w,energy_j,energy_counter_j,avg_sm_mhz,avg_mem_mhz,max_mem_used_mib,avg_util_gpu,idle_power_before_w,nvml_samples_in_window,kernel_loop_gpu_ms,kernel_time_per_launch_us,iterations,verification,pm_samples,pm_stop_to_print_done_s
+native,apl18_rtx5090,25.539,340.01,333.82,8683.3,5040.8,2894.0,13759.0,1387.3,98.2,7.15,1277,25538.514,255.385,100000,passed,,

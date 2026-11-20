@@ -541,3 +541,15 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - PDFs rebuilt: cupti_test_tables 4 p, cupti_test_figures 12 p, on_off_test 5 p. Generators (scripts/build_tex.py, scripts/build_onoff_tex.py)
   updated; build_tex.py no longer writes on_off_test.tex.
 - Zip md5 d6ede5103f0558a613177c303b86ed2b. ~/ and exports folders were replaced entirely from the zip; all three copies are identical (280 files).
+
+## 2026-11-20 14:25 CET — cupti_vectoradd_test: native vector add vs CUPTI pm_sampling sample (apl18, des02)
+- Both arms on both hosts ran in ONE image: nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04, pinned by digest
+  sha256:44a9504c6dfb50b1241464241b02a93871928f373de6f5a644cf5fe9f080aa63 (CUDA 13.2.1, CUPTI API 130201 / libcupti 2026.1.1).
+  It matches the driver CUDA 13.2 on both hosts (595.71.05, 595.99.02) and ships the pm_sampling sample. The dfvs image (CUDA 13.4) was not used.
+- cupti_pm = NVIDIA sample with NUM_OF_ITERATIONS 100 -> 100000. Default metrics and interval (10000 sysclk cycles) are kept.
+  native = the same kernel/size/launch config/loop without CUPTI. Both arms have identical MARK + cudaEvent timing. The sample's vector size is kept.
+- NVML logger written in C (cuda image has no pynvml), 20 ms, CLOCK_MONOTONIC. 10 s idle before/after, 30 s cool-down between arms. One rep.
+  Containers grokbot_vadd_*, flags identical for both arms (--cap-add=SYS_ADMIN needed because RmProfilingAdminOnly=1). No clock/power changes.
+- apl11 NOT used (user <other-user>); no apl11 folders.
+- Result: kernel time/duration unchanged (+-0.03%). Power during workload +81.5 W (+24.0%) on the 5090 and +21.9 W (+16.5%) on the 4070 Ti.
+  Energy (power integral) changes by the same percentage. The NVML energy counter is invalid on GeForce and is not used.

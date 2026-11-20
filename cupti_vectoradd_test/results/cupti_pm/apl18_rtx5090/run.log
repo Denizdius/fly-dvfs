@@ -1,0 +1,534 @@
+
+==========
+== CUDA ==
+==========
+
+CUDA Version 13.2.1
+
+Container image Copyright (c) 2016-2023, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+
+This container image and its contents are governed by the NVIDIA Deep Learning Container License.
+By pulling and using the container, you accept the terms and conditions of this license:
+https://developer.nvidia.com/ngc/nvidia-deep-learning-container-license
+
+A copy of this license is made available in this container at /NGC-DL-CONTAINER-LICENSE for your convenience.
+
+container nvcr.io/nvidia/cuda@sha256:44a9504c6dfb50b1241464241b02a93871928f373de6f5a644cf5fe9f080aa63
+Build cuda_13.2.r13.2/compiler.37668154_0
+/usr/local/cuda/lib64/libcupti.so.13
+/usr/local/cuda/lib64/libcupti.so.2026.1.1
+2026-11-20T13:12:42+00:00
+EXE vector_add_pm_sampling
+Num of Passes: 1
+CUDA Device Number: 0
+Compute Capability of Device: 12.0
+MARK pm_start 10381346661823824
+MARK workload_start 10381346661952967
+MARK workload_end 10381372207382552
+LOOP_GPU_MS 25545.303 ITER 100000 PER_LAUNCH_US 255.453
+MARK pm_stop 10381372209197590
+Total num of Samples: 1024669
+Printing first 50 samples:
+Sample Index: 0
+Timestamps -> Start: [1795180363261650885] 	End: [1795180363905614386]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                   1795180340006495744.000
+gr__cycles_elapsed.max                                             382443329.000
+gr__cycles_active.avg                                                 730286.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 1
+Timestamps -> Start: [1795180363905614386] 	End: [1795180363905618706]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 2
+Timestamps -> Start: [1795180363905618706] 	End: [1795180363905623026]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 3
+Timestamps -> Start: [1795180363905623026] 	End: [1795180363905627346]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 4
+Timestamps -> Start: [1795180363905627346] 	End: [1795180363905631698]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    209.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 5
+Timestamps -> Start: [1795180363905631698] 	End: [1795180363905636018]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    208.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 6
+Timestamps -> Start: [1795180363905636018] 	End: [1795180363905640338]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 7
+Timestamps -> Start: [1795180363905640338] 	End: [1795180363905644690]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 8
+Timestamps -> Start: [1795180363905644690] 	End: [1795180363905649010]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 9
+Timestamps -> Start: [1795180363905649010] 	End: [1795180363905653330]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 10
+Timestamps -> Start: [1795180363905653330] 	End: [1795180363905657682]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 11
+Timestamps -> Start: [1795180363905657682] 	End: [1795180363905662002]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    204.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 12
+Timestamps -> Start: [1795180363905662002] 	End: [1795180363905666322]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 13
+Timestamps -> Start: [1795180363905666322] 	End: [1795180363905670642]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 14
+Timestamps -> Start: [1795180363905670642] 	End: [1795180363905674994]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 15
+Timestamps -> Start: [1795180363905674994] 	End: [1795180363905679314]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    205.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 16
+Timestamps -> Start: [1795180363905679314] 	End: [1795180363905683634]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 17
+Timestamps -> Start: [1795180363905683634] 	End: [1795180363905687986]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 18
+Timestamps -> Start: [1795180363905687986] 	End: [1795180363905692306]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 19
+Timestamps -> Start: [1795180363905692306] 	End: [1795180363905696626]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 20
+Timestamps -> Start: [1795180363905696626] 	End: [1795180363905700978]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 21
+Timestamps -> Start: [1795180363905700978] 	End: [1795180363905705298]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    205.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 22
+Timestamps -> Start: [1795180363905705298] 	End: [1795180363905709618]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 23
+Timestamps -> Start: [1795180363905709618] 	End: [1795180363905713938]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 24
+Timestamps -> Start: [1795180363905713938] 	End: [1795180363905718290]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 25
+Timestamps -> Start: [1795180363905718290] 	End: [1795180363905722610]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 26
+Timestamps -> Start: [1795180363905722610] 	End: [1795180363905726930]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 27
+Timestamps -> Start: [1795180363905726930] 	End: [1795180363905731282]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 28
+Timestamps -> Start: [1795180363905731282] 	End: [1795180363905735602]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    205.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 29
+Timestamps -> Start: [1795180363905735602] 	End: [1795180363905739922]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 30
+Timestamps -> Start: [1795180363905739922] 	End: [1795180363905744274]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    208.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 31
+Timestamps -> Start: [1795180363905744274] 	End: [1795180363905748594]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    205.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 32
+Timestamps -> Start: [1795180363905748594] 	End: [1795180363905752914]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    205.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 33
+Timestamps -> Start: [1795180363905752914] 	End: [1795180363905757234]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 34
+Timestamps -> Start: [1795180363905757234] 	End: [1795180363905761586]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 35
+Timestamps -> Start: [1795180363905761586] 	End: [1795180363905765906]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 36
+Timestamps -> Start: [1795180363905765906] 	End: [1795180363905770226]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 37
+Timestamps -> Start: [1795180363905770226] 	End: [1795180363905774578]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 38
+Timestamps -> Start: [1795180363905774578] 	End: [1795180363905778898]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 39
+Timestamps -> Start: [1795180363905778898] 	End: [1795180363905783219]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    208.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 40
+Timestamps -> Start: [1795180363905783219] 	End: [1795180363905787570]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 41
+Timestamps -> Start: [1795180363905787570] 	End: [1795180363905791890]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 42
+Timestamps -> Start: [1795180363905791890] 	End: [1795180363905796210]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 43
+Timestamps -> Start: [1795180363905796210] 	End: [1795180363905800530]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 44
+Timestamps -> Start: [1795180363905800530] 	End: [1795180363905804882]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 45
+Timestamps -> Start: [1795180363905804882] 	End: [1795180363905809202]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 46
+Timestamps -> Start: [1795180363905809202] 	End: [1795180363905813522]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 47
+Timestamps -> Start: [1795180363905813522] 	End: [1795180363905817875]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4352.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    207.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 48
+Timestamps -> Start: [1795180363905817875] 	End: [1795180363905822194]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    205.000
+-----------------------------------------------------------------------------------
+
+Sample Index: 49
+Timestamps -> Start: [1795180363905822194] 	End: [1795180363905826515]
+-----------------------------------------------------------------------------------
+sm__cycles_active.avg                                                      0.000
+sm__inst_executed_realtime.avg.per_cycle_active                            0.000
+gpu__time_duration.sum                                                  4320.000
+gr__cycles_elapsed.max                                                 10001.000
+gr__cycles_active.avg                                                    206.000
+-----------------------------------------------------------------------------------
+
+MARK print_done 10381372332178527
+Result verification passed.
+EXIT 0
