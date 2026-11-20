@@ -499,3 +499,18 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - A100 CUPTI trace: no API or kernel events (MULTIPLE_SUBSCRIBERS); only cpu_op compared (+3.9% ops/step from 4 vs 3 prefill steps).
 - apl18 ~/cupti_profiling_qwen3_2b{/,.zip,_light.zip}: full zip md5 57fbb46449583664c6f55644ab475395,
   light zip md5 8242fad8966d2c4307fe6177ecc3da0a, both identical to the box copies.
+
+## 2026-11-20 12:25 CET — on_off_test figures simplified (Deniz: "just power, highlight the 5 s windows")
+- Why the shading looked like "40 s": it never was. The raw sampler timestamps in results_toggle/*/events.csv (md5-identical to the box copies)
+  show the real schedule: toggler.cc TOGGLE_ON_S=5 / TOGGLE_OFF_S=5. Start->Stop is 4.86 s median (5090, 30 cycles), 4.89 s (4070 Ti, 51) and 4.88 s (A100, 42).
+  Off is 5.15, 5.11 and 5.14 s; the period is 10.01 s. The old figures shaded exactly those windows.
+  The "40 s" came from the zoom figures: their titles and tex captions said "40 s zoom" (a 40 s x-range showing four cycles).
+  The old figures also had four panels, mean lines, an energy-counter line, phase markers and the 285 W line, which made them hard to read.
+  Two outliers are real: the A100 first cycle was 0.32 s on (SYSCLK fallback) and one 4070 Ti cycle was 3.73 s.
+- Redrew all 9 figures (overview, idle zoom, load zoom per GPU; PNG + PDF) with scripts/onoff_simple_figs.py: one NVML power line
+  (20 ms poll), light shading = PM on (Start..Stop), legend "PM sampling on", y = 0..600/366/300 W, nothing else.
+  The on_off test has no separate baseline figures. The old in-figure baseline lines (off-window means) were removed.
+- Rebuilt tex/on_off_test.tex/.pdf with scripts/build_onoff_tex.py. Only the 9 figure captions changed (no "40 s"); tables and CSVs are unchanged.
+  README updated.
+- Zip cupti_experiments_qwen3_2b.zip md5 b5af8db8d8e6006b645e58cdd9448400 (box = ~/cupti_experiments_qwen3_2b.zip = exports copy).
+  The folders on box, ~/ and exports/ are identical (per-file md5 list).

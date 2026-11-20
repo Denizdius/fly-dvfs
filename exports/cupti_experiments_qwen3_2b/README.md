@@ -13,8 +13,8 @@ Source roots: apl18 ~/flydvfs_5090_investigation/cupti_overhead/runs/20261118_13
 
 ## on_off_test/ — PM sampling 5 s on / 5 s off, 19 Nov 2026 (default clocks)
 `baseline.csv` (PM-off windows of the same run + the 18 Nov no-CUPTI alpaca b64 whole-run baseline) and `on_off_test.csv` (PM-on windows + whole toggle run),
-same columns as cupti_test where measurable (per-token metrics are n/a per 5 s window). `figures/` overview, idle zoom, load zoom per GPU (PDF + PNG):
-red shading = every PM-on window from the sampler's own Start/Stop timestamps; dashed black = mean of each PM-off window (baseline reference).
-Y-limits = card limits from nvidia-smi: 5090 600 W / SM 3105 / mem 14001 MHz; 4070 Ti 366 W max (285 W enforced, dotted) / 3150 / 10501; A100 300 W / 1410 / 1512.
+same columns as cupti_test where measurable (per-token metrics are n/a per 5 s window). `figures/` overview, idle zoom, load zoom per GPU (PDF + PNG), redrawn 20 Nov 2026:
+one NVML power line (20 ms poll) over time; light shading = PM sampling on (sampler's own cuptiPmSamplingStart..Stop, ~4.9 s), unshaded = PM off (~5.1 s).
+Zoom figures show four on/off cycles (a 40 s time range). Y-axis 0 to the card's max power limit: 5090 600 W, 4070 Ti 366 W, A100 300 W.
 `tex/on_off_test.tex/.pdf` includes the main tables, per-segment steps with 95% CI, controls, figures and per-cycle appendix.
 Source: apl18 ~/fly-dvfs-grokbot/results_toggle/{apl18_20261119_020240, des02_20261119_020250, apl11_20261119_020307}.
