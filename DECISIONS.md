@@ -606,3 +606,20 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   - No stored baseline exists for 4B/9B on these shapes, so the observe-only ratio_logs runs (nvml.csv + bench results) are the uncapped reference.
   - Settings: 1024 samples, gpu util 0.85, max-model-len 2048 (alpaca o500) / 4096 (alpaca o2000, the standard h1 shape) / 14848 (longbench), cached LongBench zip. Context is never shortened.
   - ETA about 6.5-7 h (the ratio campaign took 4 h 23 min for 42 runs, plus 12 o2000 runs).
+
+## 2026-11-23 00:30 CET — des02 (RTX 4070 Ti) Qwen3.5-2B: ratio logging, hook-gated static caps, then h3 (grokbot)
+- Request (Deniz): repeat the 5090 ratio test on the 4070 Ti for 2B, then static caps 95/90/85/80 %, then the new h3 system, compare.
+- Pre-check 00:15: GPU idle (0 %, 116 MiB, 6 W, 285 W limit), no containers, no other users logged in.
+- Shapes (1 rep): dummy alpaca b64 (discarded), alpaca b8..256 o500, dummy longbench b64, longbench b8..256 o500, alpaca/longbench b256 o2000.
+  Workloads = the des02 /data/fly-dvfs/TokenPowerBench/<case>.sh unchanged (1024 samples, gpu util 0.7 / 0.68 for alpaca o2000,
+  max-model-len 2048 / 2560 alpaca o2000 / 14848 longbench), with the inherited PYTHONPATH kept so the snap_h2 hook loads (same sed as campaign_h1.sh). 10 s idle between executions.
+- Arms: base (observe only) -> ratio_logs_des02/2B; sustrel_95/90/85/80 -> static_des02/sustrel_<pct>/2B; h3 -> h3_logs_des02/2B.
+- Static cap start = FIRST vLLM scheduler step from the hook (never a fixed delay; GPU uncapped during load/warm-up). Then the sustained clock
+  is measured unlocked for 5 s (median SM clock at util >= 60 %, >= 20 samples, as sustrel), cap = FRAC x sustained snapped to a supported clock
+  (scripts/grokbot/hook_cap_logger.py). Sanity (sustrel_90, alpaca b64): first step -> cap applied 5.02 s later, sustained 2880 MHz -> 2595 MHz,
+  busy SM clock after cap 2595 max; 8036 steps, 0 missing; exit 0.
+- h3 arm uses the other worker's snap_h3 (flydvfs_h3) unchanged; chain waits for a commit touching snap_h3 before phase 3. hook_cap_logger runs alongside as NVML power sampler only (h3_logs_des02/2B/<name>/sampler).
+- Clocks + power limit (285 W) reset after every run and on exit (trap).
+- Metric: GENERATION WINDOW ONLY = tokenpowerbench energy.start_time..end_time (CLOCK_MONOTONIC, same base as nvml.csv); energy = trapezoid of NVML
+  instant power (100 ms) over that window (GeForce energy counter not used); load/idle excluded. Analysis: scripts/grokbot/des02_ratio_tables.py.
+- Runner: chain_des02_ratio.sh (host, waits for idle GPU 2 checks 60 s apart) -> container grokbot_r4070 (campaign_des02_ratio.sh p12) -> grokbot_h3_4070 (h3).
