@@ -570,3 +570,39 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - Runner: scripts/grokbot/chain_ratio.sh, detached. It waits until the GPU is free for 120 s, then starts container grokbot_ratio (dfvs:latest),
   which runs scripts/grokbot/campaign_ratio.sh. Output: ratio_logs/<model>/<dataset>_b<batch>/ (dummies: dummy_<ds>_b64). Status: ratio_logs/campaign_status.txt.
 - Launched at 16:43. The first dummy (2B alpaca b64) finished exit 0: the hook was patched in EngineCore and 8037 steps were logged.
+
+## 2026-11-23 00:25 CET — snap_h3 controller built, sanity OK, full h3 campaign launched (apl18 RTX 5090)
+- Reason (Deniz): the ratio_logs campaign (Nov 20) shows that the per-step prefill ratio is bimodal. 76-99.6 % of steps are pure decode; prefill steps have ratio about 0.98-1.0.
+  By time, prefill is 1-2 % of alpaca runs and 24-72 % of longbench runs. This holds for 2B, 4B and 9B. So h3 controls by step state instead of a model.
+- snap_h3/flydvfs_h3 (python -m flydvfs_h3 --out DIR -- cmd). Inputs: the snap_h2 scheduler hook (48-byte msgs) and NVML. No CUPTI, no GPM, no state from earlier runs.
+  - Start: uncapped until the first hook step (FLYDVFS_START=hook, never a fixed delay). Then sustained SM clock = median while util >= 60 % (3 s).
+    Then the live switch latency is measured on the first decode phase (down to 0.90, then back up).
+  - Per 25 ms tick: PREFILL if a step in the last 150 ms has ratio > 0.1, or waiting > 0 while running < max running seen -> unlocked (100 %).
+    Pure decode for >= 0.3 s -> decode level (start 0.90 x sustained, snapped to a supported clock).
+  - Decode check, like-with-like: dt of settled pure-decode steps vs 100 % refs with the same running bin (+-5 %), predicted at the same ctx_sum
+    (linear fit over refs of the last 20 s, or nearest ctx +-10 %).
+    - Refs come from settled 100 % decode steps; when there are too few, a 1 s unlocked REF probe runs.
+    - Eval after >= 3 s of accumulated decode at the level (12 s once stable).
+    - Rules: slowdown > 3 % -> up 0.05 (max 0.95). Slowdown < tol/2 -> trial one level lower (min 0.85; 0.80 only if the loss is < 2 %).
+      The trial is kept if its loss is < 2.5 % (2 % for 0.80); otherwise revert, with a 30 s backoff.
+  - Optional prefill 0.95 probe: FLYDVFS_H3_PREFILL_PROBE=1, default off.
+  - Every level is held >= max(0.5 s, measured switch latency).
+  - Logs: steps.csv, nvml.csv (100 ms, power/energy/SM/mem/util/lock), h3_decisions.csv, h3_summary.json.
+    The locked clock is reset at the end, on error and on SIGTERM. The campaign also runs nvidia-smi -rgc and -pl default after every run.
+- apl18 daemon /usr/local/bin/gpu_power_tool_deamon.py (root, up 7 days) is passive.
+  It only sets a power limit when a client sends set_gpu_power_limit over /tmp/gpu_power_tool.sock; it never touches clocks.
+  The power limit was 600 W (default) before and after the sanity run. Every run logs gpu_before/after.txt to catch any change.
+- Sanity (h3 2B alpaca b64, h3_logs/sanity/). sanity_v1 = first try, where the eval never fired because decode windows were < 3 s; fixed by accumulating decode time across prefill interruptions.
+  - Hook OK (8043 msgs, 0 missing). Sustained 2910 MHz, switch latency down 0.72 s / up 0.78 s, 28 switches.
+  - Level time: 0.90 35 %, 0.95 36 %, 1.0 29 %. The 0.90 trial measured 3.6-3.9 % matched decode slowdown, so it settled at 0.95. Clocks reset afterwards (no lock, 600 W).
+  - Generation window (bench energy start..end, power integrated from nvml.csv) vs observe-only ratio_logs/2B/alpaca_b64:
+    40.31 s vs 39.52 s (+2.0 %), 16387 J vs 18273 J (-10.3 %).
+- Campaign (scripts/grokbot/campaign_h3.sh via chain_h3.sh, container grokbot_h3). Per model 2B, 4B, 9B, in order:
+  1. h3 dummy alpaca b64, alpaca b8..256 o500
+  2. h3 dummy longbench b64, longbench b8..256 o500
+  3. observe-only baseline (ratio logger, uncapped) alpaca/longbench b256 o2000 -> ratio_logs/<m>/<ds>_b256_o2000
+  4. h3 alpaca/longbench b256 o2000
+  - 10 s idle between executions. 1 rep. Arm h3 only: per Deniz's rule the baselines are not rerun.
+  - No stored baseline exists for 4B/9B on these shapes, so the observe-only ratio_logs runs (nvml.csv + bench results) are the uncapped reference.
+  - Settings: 1024 samples, gpu util 0.85, max-model-len 2048 (alpaca o500) / 4096 (alpaca o2000, the standard h1 shape) / 14848 (longbench), cached LongBench zip. Context is never shortened.
+  - ETA about 6.5-7 h (the ratio campaign took 4 h 23 min for 42 runs, plus 12 o2000 runs).
