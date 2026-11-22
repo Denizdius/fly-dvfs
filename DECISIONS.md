@@ -623,3 +623,8 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - Metric: GENERATION WINDOW ONLY = tokenpowerbench energy.start_time..end_time (CLOCK_MONOTONIC, same base as nvml.csv); energy = trapezoid of NVML
   instant power (100 ms) over that window (GeForce energy counter not used); load/idle excluded. Analysis: scripts/grokbot/des02_ratio_tables.py.
 - Runner: chain_des02_ratio.sh (host, waits for idle GPU 2 checks 60 s apart) -> container grokbot_r4070 (campaign_des02_ratio.sh p12) -> grokbot_h3_4070 (h3).
+
+## 2026-11-23 00:38 CET — h3 decode slowdown tolerance 3 % -> 5 % (Deniz), 5090 campaign restarted
+- Reason: sanity 2B alpaca b64 h3 (tol 3 %) -10.3 % E / +2.0 % dur vs static sustrel_90 -14.0 / +4.2; h3 left 0.90 because decode measured 3.6-3.9 % slower. Deniz asked for 5 % to get closer to static energy at less slowdown.
+- Change: FLYDVFS_H3_UP_TOL 0.03 -> 0.05, FLYDVFS_H3_TOL 0.025 -> 0.05 (defaults in snap_h3/flydvfs_h3/__main__.py; TOL2 for 0.80 kept 0.02). Applies to des02 h3 too.
+- Aborted tol-3 % campaign (2B alpaca dummy, b8..b64 done, b128 interrupted) kept in h3_logs_tol3_aborted/. Full chain relaunched with the same plan (chain_h3.sh -> grokbot_h3).

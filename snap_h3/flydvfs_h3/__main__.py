@@ -27,8 +27,8 @@ E = os.environ.get
 P = dict(
     tick=float(E("FLYDVFS_H3_TICK", "0.025")), ratio_thr=float(E("FLYDVFS_H3_RATIO", "0.1")),
     start=float(E("FLYDVFS_H3_START", "0.90")), lo=float(E("FLYDVFS_H3_LO", "0.85")), lo2=float(E("FLYDVFS_H3_LO2", "0.80")),
-    hi=float(E("FLYDVFS_H3_HI", "0.95")), step=0.05, tol=float(E("FLYDVFS_H3_TOL", "0.025")), tol2=float(E("FLYDVFS_H3_TOL2", "0.02")),
-    up_tol=float(E("FLYDVFS_H3_UP_TOL", "0.03")), min_hold=float(E("FLYDVFS_H3_MIN_HOLD", "0.5")),
+    hi=float(E("FLYDVFS_H3_HI", "0.95")), step=0.05, tol=float(E("FLYDVFS_H3_TOL", "0.05")), tol2=float(E("FLYDVFS_H3_TOL2", "0.02")),
+    up_tol=float(E("FLYDVFS_H3_UP_TOL", "0.05")), min_hold=float(E("FLYDVFS_H3_MIN_HOLD", "0.5")),
     decode_hyst=float(E("FLYDVFS_H3_DECODE_HYST", "0.3")), probe_s=float(E("FLYDVFS_H3_PROBE_S", "1.0")),
     ref_age=float(E("FLYDVFS_H3_REF_AGE", "20")), eval_min_s=float(E("FLYDVFS_H3_EVAL_S", "3.0")), eval_min_n=int(E("FLYDVFS_H3_EVAL_N", "25")),
     stable_eval_s=float(E("FLYDVFS_H3_STABLE_EVAL_S", "12")), backoff=float(E("FLYDVFS_H3_BACKOFF", "30")),
