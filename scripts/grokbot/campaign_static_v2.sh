@@ -5,6 +5,8 @@
 #   SERVER = apl18 | des02 | apl11
 #   Optional REF_OVERRIDE_MHZ (or env FLYDVFS_REF_OVERRIDE_MHZ) is used as the
 #   cap reference. The campaign-start busy probe still runs and is logged only.
+#   For static campaigns, pass nvmlDeviceGetMaxClockInfo(SM) (catalog max).
+#   Dynamic capping (h5) uses the sustained clock; static caps use max.
 #
 # Hook-gated sustrel v2: unlocked through load/warm-up; at the FIRST scheduler
 # step from the hook, lock FRAC x a reference SM clock measured once at campaign

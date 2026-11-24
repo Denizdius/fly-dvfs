@@ -3,6 +3,9 @@
 # usage: launch_static_v2.sh SERVER [REF_OVERRIDE_MHZ]
 # Optional REF_OVERRIDE_MHZ is passed through as FLYDVFS_REF_OVERRIDE_MHZ so the
 # campaign can use it as the cap reference while still logging the busy probe.
+# Static caps are a percentage of the card's catalog max SM clock
+# (nvmlDeviceGetMaxClockInfo(SM)); pass that value here. The dynamic system
+# (h5) uses the sustained clock, not this override.
 # Refuses to start if a GPU compute process or another running container is present.
 SERVER="$1"
 OVERRIDE="${2:-}"
