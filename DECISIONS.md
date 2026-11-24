@@ -684,3 +684,9 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - Deniz asked for floor 0.50. Stopped all three containers (docker stop), reset clocks (-rgc/-rmc) and power limit to default, moved the partial logs to h5_logs*_aborted_floor075_HHMM (dummy run only; not used).
 - snap_h5: FLYDVFS_H5_FLOOR default 0.75 -> 0.50; GRID extended to 0.50..1.00 step 0.025 (was 0.70..1.00). Moves stay one 0.025 step per confident decision, so going deep takes several pair rounds.
 - Relaunched full campaigns from the start with launch_h5.sh (same order: dummy, 10 s rest, alpaca b8-256 o500, longbench b8-256 o500, b256 o2000 both). Launch times in the next entry.
+
+## 2026-11-24 13:53 CET: h5 2B relaunch (floor 0.50, commit 90b44e2)
+- Pre-launch check on apl18/apl11: no GPU compute processes, no containers.
+- apl18 (5090): launched 13:48:30 CET. Dummy done (D 1.16 s, fell back to 0.90, 0 pairs); alpaca_b8 started 13:50:20. ETA ~15:00-15:10 CET (h4 2B campaign was 55 min, plus two o2000 runs).
+- apl11 (A100): launched 13:48:31 CET. Dummy done (D 0.30 s, decode 0.875 moving, 3 pairs, 12.4% sampling); alpaca_b8 started 13:52:05. ETA ~15:10-15:30 CET (h4 2B was 66 min, plus o2000 runs).
+- des02 (4070 Ti): NOT relaunched. The floor-0.75 container was stopped and the clocks reset at ~13:47, but from ~13:48 the host is unreachable from <gateway> ("No route to host", 6 tries through 13:51). It may have been powered off or rebooted locally. Relaunch with launch_h5.sh des02 once it is back.
