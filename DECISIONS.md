@@ -726,3 +726,9 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   - apl11 alpaca_b8: issue delay 0.0111 s (dummy 0.0097 s); apply delay 0.0202 s to exact 1185 MHz (dummy 0.0712 s). Host nvidia-smi 1185 MHz at 99% util.
   - des02 alpaca_b8: issue delay 0.0078 s (dummy 0.0130 s); apply delay 0.0805 s to exact 2730 MHz (dummy poll 0.444 s / nvml 0.496 s). Host nvidia-smi 2730 MHz at 100% util.
 - Cosmetic: `nvidia-smi --query-gpu=persistence.mode` is not a valid field on these drivers, so reset_gpu logs PM from the `-pm 1` text instead. Confirmed with `nvidia-smi -q`.
+
+## 2026-11-24 17:40 CET: A100 static v2 relaunch with 1410 MHz reference override (t211u)
+- Touch apl11 only. apl18 and des02 grokbot_static_v2 campaigns left running untouched.
+- Stopped apl11 grokbot_static_v2 at 17:37:37 CET (docker stop -t 30, exit 137). Reset clocks inside a privileged container (rgc=0; rmc warns locked memory clocks unsupported). GPU idle afterwards (0% util, 0 MiB, 315 MHz, Persistence Mode Enabled). Moved the 1245-ref partial tree (dummy + alpaca_b8/b16 complete, alpaca_b32 in progress) to static_apl11_v2_aborted_ref1245_20261124_1738/. Not deleted.
+- Added an optional reference override: `launch_static_v2.sh SERVER [REF_OVERRIDE_MHZ]` / `campaign_static_v2.sh SERVER [REF_OVERRIDE_MHZ]` (or env FLYDVFS_REF_OVERRIDE_MHZ). The campaign-start busy probe still runs and is written to reference_clock.json (probe_sustained_mhz); caps use used_sustained_mhz=override when set. Dummy order and cap-at-first-hook-step behaviour are unchanged.
+- Why 1410 on A100, not the 1245 probe: the GEMM probe was power-limited at ~300 W and median 1245 MHz (range 1020-1365). Old in-run alpaca medians were 1410 MHz (catalog max). 1410 keeps the cap percentages comparable with h5 and the old statics (95% of 1410 is 1339.5 MHz, not 1185).

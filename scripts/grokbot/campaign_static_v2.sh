@@ -1,7 +1,10 @@
 #!/bin/bash
 # grokbot static-cap v2 (Qwen3.5-2B, one rep). Runs INSIDE the server's usual image
 # with -v my_volume:/data -v fork:/code.
-# usage: campaign_static_v2.sh SERVER     SERVER = apl18 | des02 | apl11
+# usage: campaign_static_v2.sh SERVER [REF_OVERRIDE_MHZ]
+#   SERVER = apl18 | des02 | apl11
+#   Optional REF_OVERRIDE_MHZ (or env FLYDVFS_REF_OVERRIDE_MHZ) is used as the
+#   cap reference. The campaign-start busy probe still runs and is logged only.
 #
 # Hook-gated sustrel v2: unlocked through load/warm-up; at the FIRST scheduler
 # step from the hook, lock FRAC x a reference SM clock measured once at campaign
@@ -13,6 +16,7 @@
 # discarded). Results go to /code/static_${SERVER}_v2/sustrel_<pct>/2B/.
 set -u
 SERVER="$1"; SRC=/data/fly-dvfs
+OVERRIDE="${FLYDVFS_REF_OVERRIDE_MHZ:-${2:-}}"
 case "$SERVER" in
   apl18|des02|apl11) ;;
   *) echo "bad server"; exit 2 ;;
@@ -65,17 +69,50 @@ fix_owner() { [ -n "${HOST_UID:-}" ] && chown -R "$HOST_UID" "$ROOT" 2>/dev/null
 trap 'reset_gpu; fix_owner; echo "trap reset $(date -Is)"' EXIT
 reset_gpu | tee "$ROOT/gpu_start_v2.txt"
 
-echo "measuring reference sustained clock (uncapped busy probe) $(date -Is)"
+echo "measuring reference sustained clock (uncapped busy probe, always logged) $(date -Is)"
 python /code/scripts/grokbot/measure_sustained_probe.py "$ROOT/reference_clock.json" 7
 if [ ! -s "$ROOT/reference_clock.json" ]; then
   echo "FATAL: reference clock probe produced no file"; exit 2
 fi
-SUSTAINED=$(python -c "import json; print(int(json.load(open('$ROOT/reference_clock.json'))['sustained_mhz']))")
-if [ -z "$SUSTAINED" ] || [ "$SUSTAINED" -le 0 ]; then
-  echo "FATAL: bad sustained_mhz='$SUSTAINED'"; exit 2
+PROBE=$(python -c "import json; print(int(json.load(open('$ROOT/reference_clock.json'))['sustained_mhz']))")
+if [ -z "$PROBE" ] || [ "$PROBE" -le 0 ]; then
+  echo "FATAL: bad probe sustained_mhz='$PROBE'"; exit 2
+fi
+if [ -n "${OVERRIDE:-}" ]; then
+  case "$OVERRIDE" in
+    *[!0-9]*) echo "FATAL: bad REF_OVERRIDE_MHZ='$OVERRIDE'"; exit 2 ;;
+  esac
+  if [ "$OVERRIDE" -le 0 ]; then
+    echo "FATAL: bad REF_OVERRIDE_MHZ='$OVERRIDE'"; exit 2
+  fi
+  SUSTAINED="$OVERRIDE"
+  python -c "
+import json
+p = '$ROOT/reference_clock.json'
+d = json.load(open(p))
+d['probe_sustained_mhz'] = int(d['sustained_mhz'])
+d['override_mhz'] = int('$OVERRIDE')
+d['used_sustained_mhz'] = int('$OVERRIDE')
+d['override_note'] = 'probe logged only; caps use override_mhz'
+json.dump(d, open(p, 'w'), indent=2)
+open(p, 'a').write('\n')
+"
+  echo "probe logged only: probe_sustained_mhz=$PROBE; using override sustained_mhz=$SUSTAINED" | tee -a "$STATUS"
+else
+  SUSTAINED="$PROBE"
+  python -c "
+import json
+p = '$ROOT/reference_clock.json'
+d = json.load(open(p))
+d['probe_sustained_mhz'] = int(d['sustained_mhz'])
+d['used_sustained_mhz'] = int(d['sustained_mhz'])
+json.dump(d, open(p, 'w'), indent=2)
+open(p, 'a').write('\n')
+"
+  echo "reference sustained_mhz=$SUSTAINED (from probe)" | tee -a "$STATUS"
 fi
 export FLYDVFS_SUSTAINED_MHZ="$SUSTAINED"
-echo "reference sustained_mhz=$SUSTAINED $(python -c "import json; print(json.load(open('$ROOT/reference_clock.json')))")" | tee -a "$STATUS"
+echo "reference used_sustained_mhz=$SUSTAINED $(python -c "import json; print(json.load(open('$ROOT/reference_clock.json')))")" | tee -a "$STATUS"
 reset_gpu | tee -a "$ROOT/gpu_start_v2.txt"
 
 has_result() {

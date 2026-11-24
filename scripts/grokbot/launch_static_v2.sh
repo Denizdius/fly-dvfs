@@ -1,8 +1,11 @@
 #!/bin/bash
 # grokbot: start the static-cap v2 container on this server (run on the host).
-# usage: launch_static_v2.sh SERVER
+# usage: launch_static_v2.sh SERVER [REF_OVERRIDE_MHZ]
+# Optional REF_OVERRIDE_MHZ is passed through as FLYDVFS_REF_OVERRIDE_MHZ so the
+# campaign can use it as the cap reference while still logging the busy probe.
 # Refuses to start if a GPU compute process or another running container is present.
 SERVER="$1"
+OVERRIDE="${2:-}"
 case "$SERVER" in
   apl18) IMG=dfvs:latest ;;
   des02) IMG=dvfs:latest ;;
@@ -17,9 +20,15 @@ if [ -n "$(docker ps -q)" ]; then
   echo "containers running, not launching:"; docker ps --format '{{.Names}} {{.Image}}'; exit 3
 fi
 docker rm -f "$NAME" >/dev/null 2>&1
+DOCKER_ENV=(-e HOST_UID=$(id -u):$(id -g))
+CAM_ARGS="$SERVER"
+if [ -n "$OVERRIDE" ]; then
+  DOCKER_ENV+=(-e FLYDVFS_REF_OVERRIDE_MHZ="$OVERRIDE")
+  CAM_ARGS="$SERVER $OVERRIDE"
+fi
 docker run -d --name "$NAME" --gpus all --privileged --ipc=host \
-  -e HOST_UID=$(id -u):$(id -g) \
+  "${DOCKER_ENV[@]}" \
   -v my_volume:/data -v $HOME/fly-dvfs-grokbot:/code \
   "$IMG" \
-  bash -lc "bash /code/scripts/grokbot/campaign_static_v2.sh $SERVER; nvidia-smi -rgc; nvidia-smi -rmc"
-echo "launched $NAME on $SERVER ($IMG) $(date -Is)"
+  bash -lc "bash /code/scripts/grokbot/campaign_static_v2.sh $CAM_ARGS; nvidia-smi -rgc; nvidia-smi -rmc"
+echo "launched $NAME on $SERVER ($IMG) override=${OVERRIDE:-none} $(date -Is)"
