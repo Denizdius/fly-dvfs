@@ -17,7 +17,7 @@ Rule (no per-GPU constants):
   prefill wave lasts > 3*D and goes back to shared if the median of the last 5 waves is <= 3*D.
   Decode owns the clock otherwise.
 - Prior t = 1 + b(1/f - 1), P = 1 - k(1 - f^3) (b=0.4, k=0.6, weight of one pair). Each pair refits.
-  Objective (Deniz 24 Nov): minimum EDP of that phase (energy x time), no slowdown limit; grid 0.75..1.0
+  Objective (Deniz 24 Nov): minimum EDP of that phase (energy x time), no slowdown limit; grid 0.50..1.0 (floor 0.50, Deniz 24 Nov)
   in 0.025 steps (FLYDVFS_H5_OBJECTIVE=energy5 restores min energy with <= 5% slowdown).
   After every pair the hold moves one step toward the fitted optimum when >= 2 pairs exist and the 95% CI
   half-width of the pair residuals around the fit is <= 4% for both time and energy (pooled over levels,
@@ -39,7 +39,7 @@ E = os.environ.get
 P = dict(
     tick=float(E("FLYDVFS_H5_TICK", "0.025")), ratio_thr=float(E("FLYDVFS_H5_RATIO", "0.1")),
     prior=float(E("FLYDVFS_H5_PRIOR", "0.90")), step=float(E("FLYDVFS_H5_STEP", "0.025")),
-    floor=float(E("FLYDVFS_H5_FLOOR", "0.75")), slow=float(E("FLYDVFS_H5_SLOW", "0.05")),
+    floor=float(E("FLYDVFS_H5_FLOOR", "0.50")), slow=float(E("FLYDVFS_H5_SLOW", "0.05")),
     ci=float(E("FLYDVFS_H5_CI", "0.04")), objective=E("FLYDVFS_H5_OBJECTIVE", "edp"), budget=float(E("FLYDVFS_H5_BUDGET", "0.15")),
     recheck_d=float(E("FLYDVFS_H5_RECHECK_D", "30")), change=float(E("FLYDVFS_H5_CHANGE", "0.20")),
     match=float(E("FLYDVFS_H5_MATCH", "0.15")), d_default=float(E("FLYDVFS_H5_D0", "1.5")),
@@ -205,7 +205,7 @@ class Gpu:
         self.f.close()
 
 
-GRID = [round(0.70 + 0.025 * i, 4) for i in range(13)]
+GRID = [round(0.50 + 0.025 * i, 4) for i in range(21)]   # 0.50..1.00 (floor 0.50, Deniz 24 Nov)
 
 
 def fstar(pts, slow, floor):
