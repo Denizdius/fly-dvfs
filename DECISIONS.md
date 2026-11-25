@@ -768,3 +768,11 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - Step size stays 0.025 (same grid as h5). A larger step would skip levels that already matter for EDP (A100 static best is 75% of max; 0.80 vs 0.825 was distinguishable). If NVML snaps two adjacent levels to the same clock, the controller still skips to the next distinct lock, as in h5.
 - Tests: `PYTHONPATH=snap_h6 python3 snap_h6/test_h6_policy.py` — 14/14 passed on the box and on apl18 (includes a downhill bowl that backs off at 0.80 and never visits 0.70/0.675).
 - Launch plan: wait until `grokbot_static_v2` has exited cleanly on that server. One-rep Qwen3.5 2B, all 14 shapes, on apl11 (A100) and apl18 (5090) only; do not touch des02. Logs go to `h6_logs/` and `h6_logs_apl11/`. After 2B, compare mean and per-shape generation-window EDP vs old h5 (same baselines as the last tables). 9B then runs on both GPUs with whichever variant scored better on 2B for that GPU (t230u/t231u); if 9B cannot fit, report rather than change settings.
+
+## 2026-11-25 02:03 CET: h6 2B launched on apl18 (5090)
+
+- Commit b534c0bc5094a609457a4bddd4903b3d4159de2e. Pre-launch 02:03 CET: docker ps empty, no compute apps, GPU 0% / 195 MHz / 2.7 W, Persistence Mode Enabled, w showed <user> + tensorhive only. static v2 container 713c60cfcb52 had exited 0 at 01:54:25 CET (Europe/Warsaw).
+- grokbot_h6 524f44f942b7 (dfvs:latest) launched 02:03:05 CET into h6_logs/2B/.
+- Dummy alpaca_b64 exit=0, D=1.109 s, stayed at prior 0.90 with 0 pairs (short run). Persistence Mode already Enabled, pm_exit=0, rgc_exit=0. first_step at 49.58 s still at 100% (load / graph capture uncapped); prior cap 1.61 s later after the 1.5 s sustained probe (2910 MHz), lock 2617 MHz — same 1.5 s probe as h5, not the old 5 s static delay.
+- First real run alpaca_b8 started 02:04:56 CET. first_step at 50.33 s unlocked; prior cap at 51.84 s (0.90 x 2917 MHz = 2625 MHz). Host during generation: ~2617 MHz, 100% util, 284 W. Not stuck; stopped close monitoring. ETA ~03:20-03:35 CET, in line with the h5 2B campaign.
+- apl11 static v2 was still running at 02:06 (longbench_b128 at 60%). h6 will launch there after a clean exit. des02 not touched. After both 2B campaigns, the better of h6 vs old h5 on that GPU (mean and per-shape EDP) is used for 9B (t230u/t231u).
