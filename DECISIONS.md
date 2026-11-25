@@ -788,3 +788,11 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - After the policy fix (commit 020e14ff892be15bc2805f74d235d46e34186317), the first h6 container 524f44f942b7 was stopped (exit 137) and logs moved to h6_logs_aborted_match15_20261125_0222/. Clocks were reset in a privileged dfvs:latest one-shot (host nvidia-smi -rgc is not permitted).
 - A relaunch at 02:22:41 CET (bd736b86b53a) was started after docker ps and nvidia-smi were idle, but w showed <other-user> on pts/4 (htop, logged in 02:19) in addition to <user> and tensorhive. Standing rule: only Deniz plus the tensorhive service may be logged in. The new container was stopped immediately (02:22:55, exit 137), clocks reset again, and the few-second logs moved to h6_logs_aborted_otheruser_20261125_0223/. GPU left idle, no running containers.
 - Will relaunch only after w shows <user> + tensorhive only.
+
+## 2026-11-25 02:23 CET: h6 2B launched on apl11 (A100); 5090 still waiting
+
+- apl11 static v2 container bb7b954682be exited 0 at ~02:23 CET after longbench_b256_o2000 (end 01:23:06 UTC, issue delay 0.0087 s). Pre-launch 02:23:47 CET: docker ps empty, no compute apps, GPU 0% / 210 MHz / 54 W, Persistence Mode Enabled, w showed <user> + tensorhive only. Clocks reset in a privileged dvfs:latest one-shot (rgc=0; rmc unsupported-on-A100 warning, exit 0).
+- grokbot_h6 7b6630fc84ca (dvfs:latest) launched 02:23:50 CET into h6_logs_apl11/2B/, with the normalised-pair fix (020e14f).
+- Dummy alpaca_b64 exit=0, D=0.30 s, 1 pair, stayed at 0.90. PM already Enabled, pm_exit=0, rgc_exit=0. first_step unlocked; prior cap after the 1.5 s sustained probe (1410 MHz), lock 1275 MHz (0.90 x 1410).
+- First real run alpaca_b8 started 02:27:25 CET. first_step at 50.28 s still at 100%; prior cap at 51.79 s (1275 MHz). After two accepted pairs at 0.90 the policy moved to 0.875 ("first step toward fit 0.575"), lock 1230 MHz. Host during that stretch: 1230 MHz, ~68% util, 163 W. The memory path is working; close monitoring stopped. ETA ~03:50-04:05 CET (Europe/Warsaw), in line with the h5 2B campaign plus a little sampling.
+- apl18: <other-user> still on pts/4 (htop) as of 02:29 CET. GPU idle (0% / 195 MHz / 2.7 W), no containers. h6 2B will relaunch there only after w is <user> + tensorhive only.
