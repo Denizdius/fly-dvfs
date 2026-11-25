@@ -822,3 +822,39 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
   - apl11: wait for grokbot_h5_9b to exit -> wait clean -> uncapped 9B baseline (grokbot_base_9b, scripts/grokbot/campaign_9b_base.sh = campaign_9b.sh with the same tokenpowerbench commands, no hook, plus nvml_sampler_gb7.py writing nvml.csv on the monotonic clock). Reason: there is no stored A100 9B baseline, so the h5 9B run can't be scored without one. This is a missing arm, not a repeat; one rep, same dummies, same 10 s rest, same reset_gpu, context not shortened.
 - h6 is not retuned between GPUs, so the 5090 run tests the same code the A100 ran. A100 observation for later: h6 held alpaca at 85–87.5 % of max (b8 stopped at 0.875 after 3 back-offs), well above the static optimum of 75–80 %. The back-off margin looks too eager on alpaca.
 - Note: while adding the base variant I briefly edited campaign_9b.sh in place while the A100 9B campaign was running from it. It was restored byte-identical within about a minute. bash had already parsed the running loop, so the campaign is unaffected. The base variant now lives in a separate file.
+
+## 2026-11-25 04:08 CET: GB-7 chain: h6 2B launched on apl18 (5090)
+
+- fc8843898a55 grokbot_h6 started 04:08 CET by chain_gb7.sh after w showed only <user> + tensorhive and the GPU was idle (2 checks 60 s apart).
+
+## 2026-11-25 05:19 CET: GB-7 chain: 5090 h6 2B finished; 9B uses h5
+
+- Scores (score_h6_vs_h5.py, vs compare_20261111, generation window):
+```
+mean s80 (n=14): -19.85/+9.25/-12.46
+mean s75 (n=14): -22.69/+14.95/-11.16
+mean h5 (n=14): -15.65/+5.25/-11.24
+mean h6 (n=14): -15.11/+16.37/-1.05
+common n=14: h5 mean dEDP -11.24, h6 -1.05; h6 wins 2/14
+```
+- Rule (t230u/t231u): h6 for 9B only if it completed all 14 shapes and has the lower mean dEDP than old h5; otherwise old h5. Picked: h5.
+
+## 2026-11-25 05:20 CET: GB-7 chain: 5090 9B launched with h5
+
+- c91c8e0eaaed grokbot_h5_9b at 05:20 CET. Logs h5_logs/9B/. Context not shortened.
+
+## 2026-11-25 06:22 CET: GB-7 chain: A100 h5 9B finished
+
+- exit 0 at 06:22 CET; 16 runs, 0 failed. Next: uncapped 9B baseline (none stored for the A100), same commands without the hook, NVML sampler for nvml.csv.
+
+## 2026-11-25 06:23 CET: GB-7 chain: A100 uncapped 9B baseline launched
+
+- grokbot_base_9b 40eea0cd9743 at 06:23 CET; logs base_logs_apl11/9B/.
+
+## 2026-11-25 08:20 CET: GB-7 chain: 5090 9B (h5) finished
+
+- exit 0 at 08:20 CET; status: 16 runs, 0 failed.
+
+## 2026-11-25 09:00 CET: GB-7 chain: A100 9B baseline finished
+
+- exit 0 at 09:00 CET; 16 runs, 0 failed.

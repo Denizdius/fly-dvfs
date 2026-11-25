@@ -2,3 +2,11 @@
 - 03:43 CET chains launched (setsid): apl18 /tmp/chain_gb7_run_apl18.sh (pid 2336653, waiting for <other-user> to log out -> h6 2B -> score -> 9B winner); apl11 /tmp/chain_gb7_run_apl11.sh (pid 2912113, waits grokbot_h5_9b -> uncapped 9B baseline grokbot_base_9b). Logs gb7_chain_<host>.log. Commit f3f3bdb.
 - A100 2B: h5 -12.28 vs h6 -12.20 mean dEDP -> 9B uses h5 (grokbot_h5_9b 7c0151639885, started 03:35).
 - To resume: check gb7_chain_*.log, docker ps, DECISIONS.md tail. Do NOT edit campaign_9b.sh while a 9B campaign runs.
+- 07:05 CET check (read-only):
+  - A100: h5 9B finished 06:22, 16/16 exit 0. Baseline grokbot_base_9b (40eea0cd9743) started 06:24 and is at 5/16 (alpaca_b128); ETA about 09:00. Then score h5 9B vs base_logs_apl11/9B.
+  - 5090: h6 2B ran 04:08-05:19 with 14/14 exit 0. Score h6_logs/score_2B_apl18.md: mean dEDP h6 -1.05 vs h5 -11.24 (h6 wins 2/14) -> chain picked h5. 9B h5 grokbot_h5_9b (c91c8e0eaaed) started 05:20 and is at 10/16 (longbench_b32); ETA about 08:30.
+  - CAVEAT, 5090: <other-user>'s detached tmux runs NPB-OMP CPU benchmarks via perf as root (bench.sh started about 03:30, bt.C about 94 of 106 cores, load about 100). w does not show it (logged out). h6 2B durations are inflated (+17..+26 % at an 84 % cap, where h5 had +2..+5 %). So the h6-vs-h5 5090 result and the running 5090 9B run are probably contaminated by CPU contention.
+- 10:08 CET check: both chains ended cleanly (apl11 09:00, apl18 08:20). No containers, GPUs idle. All 16/16 exit 0 for A100 base 9B, A100 h5 9B, 5090 h5 9B.
+  - A100 9B h5 vs new uncapped base (score_9b.py): mean -14.60 / +7.13 / -8.54 (dE/dDur/dEDP). Caps 60-86 % of max.
+  - 5090 9B h5 vs ratio_logs/9B: mean -17.96 / +5.96 / -13.10. CAVEAT: ran alongside <other-user>'s NPB CPU benchmark (still running 10:05, load ~26).
+  - No static 9B caps exist on either GPU. Tables in results_gb7/.
