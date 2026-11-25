@@ -796,3 +796,19 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - Dummy alpaca_b64 exit=0, D=0.30 s, 1 pair, stayed at 0.90. PM already Enabled, pm_exit=0, rgc_exit=0. first_step unlocked; prior cap after the 1.5 s sustained probe (1410 MHz), lock 1275 MHz (0.90 x 1410).
 - First real run alpaca_b8 started 02:27:25 CET. first_step at 50.28 s still at 100%; prior cap at 51.79 s (1275 MHz). After two accepted pairs at 0.90 the policy moved to 0.875 ("first step toward fit 0.575"), lock 1230 MHz. Host during that stretch: 1230 MHz, ~68% util, 163 W. The memory path is working; close monitoring stopped. ETA ~03:50-04:05 CET (Europe/Warsaw), in line with the h5 2B campaign plus a little sampling.
 - apl18: <other-user> still on pts/4 (htop) as of 02:29 CET. GPU idle (0% / 195 MHz / 2.7 W), no containers. h6 2B will relaunch there only after w is <user> + tensorhive only.
+
+## 2026-11-25 03:34 CET: A100 h6 2B finished; 9B will use old h5 on the A100
+
+- grokbot_h6 on apl11 (7b6630fc84ca) exited 0 at 03:30:46 CET. All 14 Qwen3.5-2B shapes plus dummies completed. Persistence Mode stayed on; GPU left parked (210 MHz, ~53 W).
+- Generation-window scores vs the same qwen35_2b r1/r2 baselines (NVML / power_samples trapezoid) as the earlier tables, one rep:
+
+  Mean dE / dDur / dEDP over 14 shapes:
+  static 80  −20.92 / +7.36 / −15.23
+  static 75  −24.80 / +11.92 / −15.91   (still the best EDP)
+  old h5     −17.75 / +6.73 / −12.28
+  h6         −17.16 / +6.01 / −12.23
+
+- h6 is slightly worse on mean EDP than old h5 (by 0.05 points) and wins 6/14 shapes vs 8/14 for old h5. The memory rule did what it was designed to do: alpaca_b8 stopped at 0.875 with 3 back-offs instead of walking to 0.675 (15 pairs). alpaca_b16 also back-off once and held 0.85. That did not beat old h5 on EDP (b8 −19.5 vs −20.5). longbench mean dEDP slightly favours h6 (−10.90 vs −10.59); alpaca favours old h5.
+- Decision (t231u): h6 does not beat old h5 on 2B for the A100, so A100 9B uses unchanged snap_h5 (no memory). Logs will go to h5_logs_apl11/9B/. Context is not shortened (same max-model-len as 2B).
+- 9B model is present on apl11's my_volume: /data/fly-dvfs/TokenPowerBench/Qwen3.5-9B (19 G, config ok). There is no stored A100 9B uncapped baseline (every existing ratio_logs/9B and h4_logs_onesweep/9B tree is from the 5090). 9B will still be run; scores will be reported as generation-window energy and duration, without dE/dEDP vs a missing baseline. Baselines are not invented or rerun.
+- apl18: static v2 is finished, but <other-user> has been logged in since 02:19 CET (htop, then tmux, then several new shells around 03:27) and the host load was >200 at 03:33. GPU itself is idle. h6 2B on the 5090 is not launched until w is <user> + tensorhive only. After that 2B run, 9B on the 5090 will use whichever of h6 or old h5 wins there, scored against ratio_logs/9B.
