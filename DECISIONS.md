@@ -858,3 +858,15 @@ common n=14: h5 mean dEDP -11.24, h6 -1.05; h6 wins 2/14
 ## 2026-11-25 09:00 CET: GB-7 chain: A100 9B baseline finished
 
 - exit 0 at 09:00 CET; 16 runs, 0 failed.
+
+## 2026-11-25 10:25 CET: deleted the two contaminated 5090 GB-7 runs (Deniz, 10:22)
+
+- Reason: both runs shared apl18 with <other-user>'s detached NPB-OMP CPU benchmark (sudo bash bench.sh cpu, perf stat + bt.C/cg.C/ft.C as root, about 94 of 106 cores, load ~100, started around 03:30 CET). The chain's w-based user check did not see it because the tmux session was detached. Deleted at Deniz's request (10:22 CET).
+- Deleted (apl18 outputs only):
+  - h6_logs/ (203 MB): 5090 h6 2B campaign, grokbot_h6 fc8843898a55, 04:08–05:19 CET. Includes h6_logs/score_2B_apl18.md. Deleted numbers: h6 mean −15.11 / +16.37 / −1.05 (dE / dDur / dEDP) vs old h5 −11.24 dEDP, h6 won 2 of 14.
+  - h5_logs/9B/ (255 MB): 5090 Qwen3.5-9B old-h5 campaign, grokbot_h5_9b c91c8e0eaaed, 05:20–08:20 CET. Deleted numbers vs ratio_logs/9B: mean −17.96 / +5.96 / −13.10.
+  - results_gb7/score_2B_apl18_h6.md and results_gb7/score_9B_apl18_h5.md.
+- Kept:
+  - 5090: ratio_logs/9B, the compare_20261111 baseline, static_apl18_v2, and the old h5 2B in h5_logs/2B.
+  - Other: h5_replay, all A100 results (h5_logs_apl11/9B, base_logs_apl11/9B, h6_logs_apl11), the code, and gb7_chain_apl18.log (a chain record, not results). The earlier DECISIONS entries for these runs stay as history.
+- The 2B h6-vs-h5 comparison on the 5090 is therefore open again. Per Deniz, there will be no rerun while apl18 is busy.

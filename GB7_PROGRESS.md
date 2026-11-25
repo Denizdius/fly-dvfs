@@ -10,3 +10,4 @@
   - A100 9B h5 vs new uncapped base (score_9b.py): mean -14.60 / +7.13 / -8.54 (dE/dDur/dEDP). Caps 60-86 % of max.
   - 5090 9B h5 vs ratio_logs/9B: mean -17.96 / +5.96 / -13.10. CAVEAT: ran alongside <other-user>'s NPB CPU benchmark (still running 10:05, load ~26).
   - No static 9B caps exist on either GPU. Tables in results_gb7/.
+- 10:25 CET: deleted the contaminated 5090 runs (Deniz, 10:22): h6_logs/ (h6 2B) and h5_logs/9B/ (9B old h5), plus their results_gb7 tables. A100 results and 5090 baselines/static kept. No 5090 rerun while apl18 is busy.
