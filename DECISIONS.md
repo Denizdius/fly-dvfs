@@ -813,7 +813,7 @@ Outcome: no experiment run (Mac offline -> no SSH). Proposed: 5090 GPM vs baseli
 - 9B model is present on apl11's my_volume: /data/fly-dvfs/TokenPowerBench/Qwen3.5-9B (19 G, config ok). There is no stored A100 9B uncapped baseline (every existing ratio_logs/9B and h4_logs_onesweep/9B tree is from the 5090). 9B will still be run; scores will be reported as generation-window energy and duration, without dE/dEDP vs a missing baseline. Baselines are not invented or rerun.
 - apl18: static v2 is finished, but <other-user> has been logged in since 02:19 CET (htop, then tmux, then several new shells around 03:27) and the host load was >200 at 03:33. GPU itself is idle. h6 2B on the 5090 is not launched until w is <user> + tensorhive only. After that 2B run, 9B on the 5090 will use whichever of h6 or old h5 wins there, scored against ratio_logs/9B.
 
-## 2026-11-25 04:10 CET: GB-7 overnight chain (5090 h6 2B -> 9B; A100 9B baseline)
+## 2026-11-25 03:43 CET: GB-7 overnight chain (5090 h6 2B -> 9B; A100 9B baseline)
 
 - State at 03:37 CET: A100 h5 9B (grokbot_h5_9b 7c0151639885) running since 03:35; 5090 h6 2B never started because <other-user> is logged in on apl18 (pts/0 + pts/4, load ~210). GPU on apl18 idle.
 - New scorer scripts/grokbot/score_h6_vs_h5.py reproduces the 03:34 A100 numbers (h5 −12.28 vs h6 −12.20 mean dEDP; static 75 −15.88, 80 −15.23) and the 5090 static v2/h5 means (s80 −12.46, s75 −11.16, h5 −11.24).
