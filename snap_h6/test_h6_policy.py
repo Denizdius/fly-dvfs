@@ -102,17 +102,26 @@ def test_noise_aware_margin():
     assert d["margin"] > MARGIN
 
 
-def test_matched_context_ignores_other_regime():
-    # Two pairs at 0.90 but for a different context; current ctx has only 1 pair.
-    old = pairs(0.70, n=2, run=10, ctx=1000)
-    new = pairs(0.90, n=1, run=10, ctx=5000)
-    data = {0.90: old + new}
+def test_matched_context_prefers_window_else_normalises():
+    # One pair is not enough, even if older pairs exist? No: two older pairs
+    # plus a new one are already enough via the normalised fallback. A single
+    # pair alone is not.
+    data = {0.90: pairs(0.88, n=1, run=10, ctx=5000)}
     d = decide(0.90, data, fstar=0.70, run=10, ctx=5000)
     assert d["action"] == "pair" and "need 2 pairs" in d["reason"]
-    # Once two matched pairs exist they are trusted on their own.
-    data[0.90] = old + pairs(0.90, n=2, run=10, ctx=5000)
-    d = decide(0.90, data, fstar=0.70, run=10, ctx=5000)
-    assert d["action"] == "move"  # first step from the new regime's 0.90
+    # Two pairs whose running counts differ by ~18% (as on the 5090 alpaca b8
+    # first real run) must still be trusted: each is a ratio vs 100%.
+    data = {0.90: [
+        (1.0215, 0.8601, 7.1257, 1826.4),
+        (1.0174, 0.8549, 5.8718, 1630.8),
+    ]}
+    d = decide(0.90, data, fstar=0.625, run=5.8718, ctx=1630.8)
+    assert d["action"] == "move" and d["hold"] == 0.875, d
+    # When a matched window already has 2 pairs, use that window (not the old regime).
+    old = pairs(0.70, n=2, run=10, ctx=1000)
+    new = pairs(0.88, n=2, run=10, ctx=5000)
+    d = decide(0.90, {0.90: old + new}, fstar=0.70, run=10, ctx=5000)
+    assert d["action"] == "move" and abs(d["best_edp"] - 0.88) < 1e-9
 
 
 def test_probe_worse_returns_to_best():

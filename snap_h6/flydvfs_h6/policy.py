@@ -68,12 +68,23 @@ def matched(pairs, run=None, ctx=None, match=MATCH):
 
 
 def _pairs_for_level(data, level, run=None, ctx=None, match=MATCH, min_pairs=MIN_PAIRS):
-    """Return the pairs used to score `level`, or [] if it is not yet trusted."""
+    """Return the pairs used to score `level`, or [] if it is not yet trusted.
+
+    Prefer a matched running-count / context window when it already has
+    min_pairs samples. Otherwise fall back to every pair at that level: each
+    pair is already a ratio vs a contemporaneous 100% block, so it is
+    normalised even when the load has drifted (Deniz: "matched ... or
+    normalised"). Requiring a 15% match *across* pairs was too strict on the
+    5090, where the running count naturally drops as the batch drains and two
+    good pairs at 0.90 were never combined.
+    """
     v = list(data.get(_r(level), []) or [])
     if run is None and ctx is None:
         return v if len(v) >= min_pairs else []
     m = matched(v, run, ctx, match)
-    return m if len(m) >= min_pairs else []
+    if len(m) >= min_pairs:
+        return m
+    return v if len(v) >= min_pairs else []
 
 
 def trusted_edp(data, level, run=None, ctx=None, match=MATCH, min_pairs=MIN_PAIRS):
@@ -122,11 +133,12 @@ def step_toward(src, dest, floor=FLOOR, step=STEP):
     return src
 
 
-def counted_pairs(data, hold, run=None, ctx=None, match=MATCH):
+def counted_pairs(data, hold, run=None, ctx=None, match=MATCH, min_pairs=MIN_PAIRS):
     v = list(data.get(_r(hold), []) or [])
     if run is None and ctx is None:
         return len(v)
-    return len(matched(v, run, ctx, match))
+    m = matched(v, run, ctx, match)
+    return len(m) if len(m) >= min_pairs else len(v)
 
 
 def next_probe(best, floor=FLOOR, step=STEP, last_probe_dir=None, allow_up=True):
