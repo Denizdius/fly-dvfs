@@ -1,10 +1,25 @@
 # phase-oracle arms, des02 (RTX 4070 Ti), Qwen3.5-2B. name dataset batch out_tokens pf_pct dec_pct  (caps = % of MAX 3150 MHz)
-# Derived from static_des02_v2 + ratio_logs_des02 by scripts/grokbot/phase_oracle_caps.py (no new runs).
-# Only shapes whose oracle pair differs from the whole-run best AND whose prefill waves are long enough to follow
-# (median wave > 0.3 s clock latency). All other shapes: oracle == whole-run best static cap -> reuse static_des02_v2.
-dummy_longbench_b64 longbench 64 500 75 75
+# Every arm switches (pf_pct != dec_pct). Deniz 1 Dec (t361u): all 14 shapes + usual dummies, one rep, force switching.
+# Trusted measured oracle (phase_oracle_caps.py, long followable waves, R^2 0.53-0.76): longbench b8/b16/b32.
+# alpaca_b256_o2000 keeps its measured pair (70/75); waves are sometimes >= 1 s (13% of time).
+# All other shapes, including the dropped alpaca_b128 80/70 artifact and the other noisy alpaca prefill fits
+# (R^2 0.01-0.02, waves 30-200 ms): forced-switch rule.
+# Rule, when the oracle pair is a single cap (or the prefill fit is discarded as noise):
+#   prefill 75% and decode = decode-best, when that actually switches;
+#   otherwise prefill = whole-run best + 5%, decode = whole-run best.
+dummy_alpaca_b64 alpaca 64 500 75 70
+alpaca_b8 alpaca 8 500 75 70
+alpaca_b16 alpaca 16 500 75 70
+alpaca_b32 alpaca 32 500 75 70
+alpaca_b64 alpaca 64 500 75 70
+alpaca_b128 alpaca 128 500 75 70
+alpaca_b256 alpaca 256 500 80 75
+dummy_longbench_b64 longbench 64 500 80 75
 longbench_b8 longbench 8 500 75 70
 longbench_b16 longbench 16 500 75 65
 longbench_b32 longbench 32 500 75 70
-dummy_alpaca_b64 alpaca 64 500 75 75
+longbench_b64 longbench 64 500 80 75
+longbench_b128 longbench 128 500 80 75
+longbench_b256 longbench 256 500 80 75
 alpaca_b256_o2000 alpaca 256 2000 70 75
+longbench_b256_o2000 longbench 256 2000 80 75

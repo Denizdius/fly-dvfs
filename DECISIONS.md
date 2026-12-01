@@ -1050,3 +1050,36 @@ common n=14: h5 mean dEDP -11.24, h6 -1.05; h6 wins 2/14
 - New controller snap_po/flydvfs_po (fixed pf/dec caps as % of 3150, h5 prefill detection, wave ends after 0.3 s without a prefill step, capping from the first hook step, clocks reset on exit). Campaign scripts/grokbot/campaign_po.sh + launch_po.sh (dvfs:latest, my_volume, fork:/code, persistence on, reset + 10 s rest, one rep), arms scripts/grokbot/arms_po_des02.txt, scorer scripts/grokbot/score_po_des02.py (trapezoid of nvml power over the bench window, same as all static tables).
 - Dry run (po_logs_des02/sanity, alpaca b64 o500, pf 80 / dec 70): rc 0, hook patched, 8036 steps, 0 missing, 16 waves, 31 switches, lock from the first step (0.02 s unlocked), clocks reset after. EDP +2.0% vs static 70% because each 30 ms wave held 2520 MHz for ~0.5 s (5.4 s total); confirms alpaca should not switch. Only Deniz was logged in, no containers, GPU idle before the run.
 - Full campaign: dummy longbench b64 (75/75), longbench b8, b16, b32, dummy alpaca b64 (75/75), alpaca b256_o2000: 6 runs, about 1 h 5 min. Caveat: predicted gains (0.3-0.6%) are below single-run noise (~2%), so one rep may not resolve them.
+
+## 2026-12-01 19:44 CET: des02 phase-oracle full 14-shape campaign launched (t361u)
+
+- Deniz: test all 7 alpaca and 7 longbench shapes, one rep, plus the usual dummies, and force frequency switching on every shape (even when the measured oracle pair is a single cap).
+- Caps are % of MAX 3150 MHz (snapped to a supported clock: 65% -> 2040 or 2048, 70% -> 2205, 75% -> 2355, 80% -> 2520). Controller: snap_po/flydvfs_po, no search, switch at the hook's prefill/decode boundary from the first hook step.
+- Trusted measured oracle, kept (phase_oracle_caps.py on static_des02_v2 + ratio_logs_des02; long followable waves, power-share R^2 0.53-0.76):
+  longbench_b8  prefill 75% (2362/2355 MHz) / decode 70% (2205)
+  longbench_b16 prefill 75% / decode 65% (2048)
+  longbench_b32 prefill 75% / decode 70%
+- alpaca_b256_o2000 keeps its measured pair: prefill 70% / decode 75%. Not a single cap; 13% of generation time is in prefill waves >= 1 s (R^2 only 0.036, so this is the weakest kept pair).
+- Dropped the noisy alpaca_b128 80/70 artifact (R^2 0.077, eight waves, median 0.18 s, estimated -1.3% was not trusted). Also discarded the other noisy alpaca prefill "optima" (b8 60, b16 65, b64 60; R^2 0.01-0.02, waves 30-40 ms, shorter than the ~0.3 s clock-follow latency). Those shapes use the forced-switch rule instead.
+- Forced-switch rule (when the oracle pair is a single cap, or the prefill fit is discarded): prefill 75% and decode = that shape's decode-best, when that actually switches; otherwise prefill = whole-run best + one 5% step, decode = whole-run best.
+  alpaca_b8, b16, b32, b64, b128 (whole-run best 70%, decode-best 70%, differs from 75%): prefill 75% / decode 70%. dummy_alpaca_b64 same.
+  alpaca_b256 (whole-run best 75%, decode-best 75%): prefill 80% / decode 75%.
+  longbench_b64, b128, b256, b256_o2000 (oracle was 75/75): prefill 80% / decode 75%. dummy_longbench_b64 same.
+- Final table (pf/dec % of 3150, and why):
+  dummy_alpaca_b64     75 / 70   rule (same as alpaca_b64)
+  alpaca_b8            75 / 70   rule (noisy 60/70 discarded)
+  alpaca_b16           75 / 70   rule (noisy 65/70 discarded)
+  alpaca_b32           75 / 70   rule (matches the measured 75/70)
+  alpaca_b64           75 / 70   rule (noisy 60/70 discarded)
+  alpaca_b128          75 / 70   rule (80/70 artifact dropped)
+  alpaca_b256          80 / 75   rule (whole-run 75%; coincides with the measured 80/75)
+  dummy_longbench_b64  80 / 75   rule (same as longbench_b64)
+  longbench_b8         75 / 70   measured oracle
+  longbench_b16        75 / 65   measured oracle
+  longbench_b32        75 / 70   measured oracle
+  longbench_b64        80 / 75   rule (oracle was 75/75)
+  longbench_b128       80 / 75   rule
+  longbench_b256       80 / 75   rule
+  alpaca_b256_o2000    70 / 75   measured pair kept
+  longbench_b256_o2000 80 / 75   rule (oracle was 75/75)
+- Arms: scripts/grokbot/arms_po_des02.txt (16 arms, all switching). Launch: scripts/grokbot/launch_po.sh full, container grokbot_po, image dvfs:latest, output po_logs_des02/. Expected wall about 2 h 25 min (static_des02_v2 75% walls sum 138 min + 10 s rest x 15 + a little switching overhead). One rep. Persistence on; clocks reset attempted after each run (4070 Ti cannot reset clocks). Only Deniz logged in, no containers, GPU idle before launch.
