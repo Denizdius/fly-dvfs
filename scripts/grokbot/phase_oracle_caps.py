@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""des02 Qwen3.5-2B: per-shape best PREFILL cap and best DECODE cap from the existing
-static_des02_v2 runs (+ ratio_logs_des02 observe-only run as the 100% level). No new runs.
+"""des02 / apl21 Qwen3.5-2B: per-shape best PREFILL cap and best DECODE cap from the existing
+static runs. No new runs.  PO_SERVER=des02 (default): static_des02_v2 (+ ratio_logs_des02 observe-only run as the
+100% level), max 3150 MHz.  PO_SERVER=apl21: static_apl21_v2 sustrel_100..60 (100% is its own campaign arm),
+max 2430 MHz (RTX PRO 6000 Blackwell).
 
 Generation window only (bench energy.start_time..end_time), energy = trapezoid of nvml.csv power.
 Phase split per run:
@@ -17,14 +19,18 @@ when waves are longer than the clock-follow latency (about 0.3 s on the 4070 Ti,
 import csv, json, math, os, statistics as st, sys
 from pathlib import Path
 ROOT = Path(os.environ.get("FLYDVFS_ROOT", os.path.expanduser("~/fly-dvfs-grokbot")))
-OUT = Path(os.environ.get("PO_OUT", "/tmp/des02_phase_oracle")); OUT.mkdir(parents=True, exist_ok=True)
-MAXC = 3150
+SERVER = os.environ.get("PO_SERVER", "des02")
+assert SERVER in ("des02", "apl21"), SERVER
+OUT = Path(os.environ.get("PO_OUT", f"/tmp/{SERVER}_phase_oracle")); OUT.mkdir(parents=True, exist_ok=True)
+MAXC = {"des02": 3150, "apl21": 2430}[SERVER]
 LEVELS = [60, 65, 70, 75, 80, 85, 90, 95, 100]
 SHAPES = [f"alpaca_b{b}" for b in (8, 16, 32, 64, 128, 256)] + ["alpaca_b256_o2000"] + \
          [f"longbench_b{b}" for b in (8, 16, 32, 64, 128, 256)] + ["longbench_b256_o2000"]
 RATIO = 0.1; GAP = 0.3
 
 def rundir(sh, lv):
+    if SERVER == "apl21":
+        return ROOT / f"static_apl21_v2/sustrel_{lv}/2B" / sh
     return ROOT / ("ratio_logs_des02/2B" if lv == 100 else f"static_des02_v2/sustrel_{lv}/2B") / sh
 
 def load(d):

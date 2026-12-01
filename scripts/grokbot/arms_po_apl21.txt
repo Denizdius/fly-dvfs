@@ -1,0 +1,25 @@
+# phase-oracle arms, apl21 (RTX PRO 6000 Blackwell, GPU 0), Qwen3.5-2B. name dataset batch out_tokens pf_pct dec_pct  (caps = % of MAX 2430 MHz)
+# Derived 2 Dec with PO_SERVER=apl21 phase_oracle_caps.py from static_apl21_v2 sustrel_100..60 (9 caps, all 14 shapes, no new runs).
+# Every arm switches (pf_pct != dec_pct), same as the des02 po campaign.
+# Trusted measured oracle (prefill waves 0.7-13 s, longer than the ~0.4 s clock-follow latency, R^2 0.54-0.92): longbench b16 b32 b64 b128 b256 b256_o2000.
+# All other shapes (alpaca: prefill waves 34-123 ms, R^2 <= 0.16; longbench_b8: wave 0.37 s, R^2 0.24) use the forced-switch rule:
+#   decode = whole-run best static cap; prefill = whole-run best + 5%.
+#   (alpaca_b256: the decode-only optimum 85 would equal pf, so decode stays at the whole-run best 80 and pf = 85.)
+# alpaca_b32: the static 90% point (-8.0%) is a non-monotonic outlier (85: -5.9, 80: -5.8, 75: -4.3); decode uses the 3-point-smoothed best, 85.
+# Dummies follow the shape with the same batch/dataset (alpaca_b64, longbench_b64).
+dummy_alpaca_b64 alpaca 64 500 85 80
+alpaca_b8 alpaca 8 500 80 75
+alpaca_b16 alpaca 16 500 80 75
+alpaca_b32 alpaca 32 500 90 85
+alpaca_b64 alpaca 64 500 85 80
+alpaca_b128 alpaca 128 500 80 75
+alpaca_b256 alpaca 256 500 85 80
+dummy_longbench_b64 longbench 64 500 85 75
+longbench_b8 longbench 8 500 80 75
+longbench_b16 longbench 16 500 85 75
+longbench_b32 longbench 32 500 85 80
+longbench_b64 longbench 64 500 85 75
+longbench_b128 longbench 128 500 80 75
+longbench_b256 longbench 256 500 85 70
+alpaca_b256_o2000 alpaca 256 2000 80 75
+longbench_b256_o2000 longbench 256 2000 80 75
