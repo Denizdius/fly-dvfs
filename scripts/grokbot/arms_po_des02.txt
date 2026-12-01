@@ -1,0 +1,10 @@
+# phase-oracle arms, des02 (RTX 4070 Ti), Qwen3.5-2B. name dataset batch out_tokens pf_pct dec_pct  (caps = % of MAX 3150 MHz)
+# Derived from static_des02_v2 + ratio_logs_des02 by scripts/grokbot/phase_oracle_caps.py (no new runs).
+# Only shapes whose oracle pair differs from the whole-run best AND whose prefill waves are long enough to follow
+# (median wave > 0.3 s clock latency). All other shapes: oracle == whole-run best static cap -> reuse static_des02_v2.
+dummy_longbench_b64 longbench 64 500 75 75
+longbench_b8 longbench 8 500 75 70
+longbench_b16 longbench 16 500 75 65
+longbench_b32 longbench 32 500 75 70
+dummy_alpaca_b64 alpaca 64 500 75 75
+alpaca_b256_o2000 alpaca 256 2000 70 75
