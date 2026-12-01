@@ -1,0 +1,79 @@
+h7 simulator: thr 0.5%, z 1.96, min 2 / max 6 pairs per comparison, 5% then 2.5% steps, floor 50%, budget 15%
+
+=== pair EDP noise sigma 0%, load-match reject prob 0.00 ===
+GPU         shapes best2.5 final med |final-best| med run EDP med best EDP start EDP regret med (pp) pairs med samp med deeper than start worse than start
+A100            14   0.750     0.762            0.013       0.896    0.845     0.923            2.07        10    12.0%              100%               0%
+5090            14   0.800     0.850            0.050       0.939    0.875     0.946            6.42         2    11.9%               64%               0%
+4070Ti          14   0.750     0.750            0.000       0.749    0.697     0.799            3.45         8    13.6%               86%               0%
+
+=== pair EDP noise sigma 2%, load-match reject prob 0.20 ===
+GPU         shapes best2.5 final med |final-best| med run EDP med best EDP start EDP regret med (pp) pairs med samp med deeper than start worse than start
+A100            14   0.750     0.800            0.050       0.906    0.845     0.923            3.53        11    13.8%               89%               0%
+5090            14   0.800     0.900            0.100       0.941    0.875     0.946            6.49         2    11.9%               48%               0%
+4070Ti          14   0.750     0.750            0.000       0.755    0.697     0.799            4.68         8    13.9%               82%               0%
+
+=== pair EDP noise sigma 4%, load-match reject prob 0.20 ===
+GPU         shapes best2.5 final med |final-best| med run EDP med best EDP start EDP regret med (pp) pairs med samp med deeper than start worse than start
+A100            14   0.750     0.850            0.075       0.913    0.845     0.923            5.14        11    13.9%               73%               0%
+5090            14   0.800     0.900            0.100       0.942    0.875     0.946            6.68         2    11.9%               37%               0%
+4070Ti          14   0.750     0.750            0.050       0.759    0.697     0.799            5.34         8    13.9%               81%               0%
+
+=== pair EDP noise sigma 6%, load-match reject prob 0.25 ===
+GPU         shapes best2.5 final med |final-best| med run EDP med best EDP start EDP regret med (pp) pairs med samp med deeper than start worse than start
+A100            14   0.750     0.850            0.100       0.918    0.845     0.923            6.01        11    14.1%               59%               1%
+5090            14   0.800     0.900            0.100       0.943    0.875     0.946            6.78         2    11.9%               26%               0%
+4070Ti          14   0.750     0.800            0.050       0.767    0.697     0.799            6.67         8    13.9%               72%               0%
+
+=== per shape, sigma 4%, p_rej 0.2 (median over seeds) ===
+GPU         shape                    T(s)  best bestEDP final p10-p90 final runEDP startEDP pairs
+A100        alpaca_b128                34 0.750   0.812 0.900  0.850-0.900  0.918    0.920     2
+A100        alpaca_b16                149 0.775   0.742 0.800  0.775-0.850  0.777    0.820    12
+A100        alpaca_b256                27 0.750   0.884 0.900  0.850-0.900  0.968    0.971     2
+A100        alpaca_b256_o2000          91 0.775   0.884 0.850  0.800-0.900  0.957    0.978     7
+A100        alpaca_b32                 82 0.775   0.757 0.850  0.800-0.900  0.809    0.833     6
+A100        alpaca_b64                 50 0.750   0.773 0.850  0.800-0.900  0.848    0.860     4
+A100        alpaca_b8                 275 0.750   0.739 0.800  0.750-0.850  0.760    0.814    22
+A100        longbench_b128            141 0.750   0.922 0.875  0.800-0.900  0.980    0.984    11
+A100        longbench_b16             252 0.775   0.817 0.825  0.775-0.900  0.851    0.882    20
+A100        longbench_b256            136 0.750   0.947 0.900  0.800-0.900  1.000    1.001    11
+A100        longbench_b256_o2000      254 0.750   0.917 0.800  0.750-0.900  0.957    0.999    21
+A100        longbench_b32             185 0.750   0.873 0.850  0.800-0.900  0.913    0.926    15
+A100        longbench_b64             152 0.750   0.895 0.850  0.800-0.900  0.947    0.961    12
+A100        longbench_b8              376 0.750   0.788 0.800  0.750-0.900  0.811    0.863    22
+5090        alpaca_b128                28 0.775   0.880 0.900  0.900-0.900  0.945    0.945     0
+5090        alpaca_b16                115 0.800   0.871 0.900  0.850-0.900  0.943    0.945     2
+5090        alpaca_b256                24 0.750   0.877 0.900  0.900-0.900  0.954    0.954     0
+5090        alpaca_b256_o2000          80 0.775   0.876 0.900  0.900-0.900  0.964    0.966     1
+5090        alpaca_b32                 66 0.800   0.885 0.900  0.900-0.900  0.943    0.946     1
+5090        alpaca_b64                 40 0.800   0.881 0.900  0.900-0.900  0.948    0.948     0
+5090        alpaca_b8                 218 0.800   0.880 0.850  0.850-0.900  0.941    0.955     3
+5090        longbench_b128            122 0.800   0.872 0.900  0.850-0.900  0.940    0.943     2
+5090        longbench_b16             207 0.800   0.868 0.850  0.850-0.900  0.929    0.939     3
+5090        longbench_b256            123 0.800   0.869 0.900  0.850-0.900  0.941    0.944     2
+5090        longbench_b256_o2000      229 0.800   0.863 0.850  0.850-0.900  0.928    0.944     4
+5090        longbench_b32             159 0.800   0.876 0.900  0.850-0.900  0.939    0.942     2
+5090        longbench_b64             133 0.800   0.875 0.900  0.850-0.900  0.943    0.946     2
+5090        longbench_b8              309 0.800   0.871 0.850  0.800-0.900  0.919    0.946     5
+4070Ti      alpaca_b128                87 0.700   0.679 0.850  0.850-0.850  0.790    0.793     1
+4070Ti      alpaca_b16                333 0.675   0.662 0.800  0.750-0.800  0.734    0.782     5
+4070Ti      alpaca_b256                88 0.750   0.703 0.850  0.850-0.850  0.806    0.809     1
+4070Ti      alpaca_b256_o2000         346 0.750   0.614 0.800  0.750-0.800  0.677    0.710     5
+4070Ti      alpaca_b32                195 0.700   0.667 0.800  0.800-0.850  0.762    0.791     3
+4070Ti      alpaca_b64                122 0.725   0.672 0.800  0.800-0.850  0.791    0.795     2
+4070Ti      alpaca_b8                 616 0.700   0.661 0.750  0.700-0.750  0.714    0.788    10
+4070Ti      longbench_b128            498 0.750   0.727 0.750  0.750-0.800  0.771    0.815     8
+4070Ti      longbench_b16             621 0.750   0.704 0.750  0.750-0.800  0.741    0.803    10
+4070Ti      longbench_b256            499 0.750   0.728 0.750  0.750-0.800  0.768    0.810     8
+4070Ti      longbench_b256_o2000     1156 0.750   0.710 0.750  0.725-0.750  0.731    0.805    19
+4070Ti      longbench_b32             484 0.750   0.718 0.750  0.750-0.800  0.763    0.806     8
+4070Ti      longbench_b64             527 0.750   0.722 0.750  0.750-0.800  0.763    0.808     8
+4070Ti      longbench_b8              904 0.750   0.691 0.750  0.725-0.750  0.718    0.795    15
+
+example trace A100 alpaca_b8 (sigma 4%):
+   move 0.9 0.85 2 0.0639 0.0309 down
+   move 0.85 0.8 2 0.0836 0.0157 down
+   move 0.8 0.75 2 0.0087 0.0027 down
+   reject 0.75 0.725 3 -0.0567 0.0486 not better
+   try_up 0.75 None 0 None None lower neighbor not better
+   reject 0.75 0.775 6 -0.0081 0.0137 inconclusive
+   settle 0.75 None 0 None None upper neighbor inconclusive
