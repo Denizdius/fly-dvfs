@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Score h7 runs vs the 100% baseline, every static cap, the best static cap per shape, h5 and (des02) the phase oracle.
+"""Score h7 runs vs the 100% baseline, every static cap, the best static cap per shape, h5 and the phase oracle (des02 + apl21).
 Generation window only: energy = trapezoid of nvml.csv power over bench energy.start_time..end_time; EDP = energy x duration.
 Caps in % of MAX clock and MHz. Read-only on the logs.
 usage: score_h7.py SERVER [OUT_DIR]   SERVER = des02 | apl21   (default OUT_DIR /tmp/h7_score_<server>)"""
@@ -9,7 +9,7 @@ ROOT = Path(os.environ.get("FLYDVFS_ROOT", os.path.expanduser("~/fly-dvfs-grokbo
 SRV = sys.argv[1] if len(sys.argv) > 1 else "des02"
 OUT = Path(sys.argv[2] if len(sys.argv) > 2 else f"/tmp/h7_score_{SRV}"); OUT.mkdir(parents=True, exist_ok=True)
 CFG = {"des02": dict(maxc=3150, base="ratio_logs_des02/2B", static="static_des02_v2", h5="h5_logs_des02/2B", po="po_logs_des02/2B", h7="h7_logs_des02/2B"),
-       "apl21": dict(maxc=2430, base="static_apl21_v2/sustrel_100/2B", static="static_apl21_v2", h5="h5_logs_apl21/2B", po=None, h7="h7_logs_apl21/2B")}[SRV]
+       "apl21": dict(maxc=2430, base="static_apl21_v2/sustrel_100/2B", static="static_apl21_v2", h5="h5_logs_apl21/2B", po="po_logs_apl21/2B", h7="h7_logs_apl21/2B")}[SRV]
 
 def load(d):
     d = Path(d)

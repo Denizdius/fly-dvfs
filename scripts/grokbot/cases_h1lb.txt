@@ -1,0 +1,7 @@
+2B longbench 8 500 14848
+2B longbench 16 500 14848
+2B longbench 32 500 14848
+2B longbench 64 500 14848
+2B longbench 128 500 14848
+2B longbench 256 500 14848
+2B longbench 256 2000 14848
