@@ -9,7 +9,7 @@
 # LongBench tokenizer: the loader looks for the local dir models/Qwen3.5-2B relative to the benchmark's cwd; we symlink the local model there so no
 # huggingface.co call is needed (apl21 longbench_b128 in the h7 run died on DNS). Runs that still hit a DNS error are retried (max 3 attempts).
 set -u
-SERVER="$1"; MODE="${2:-full}"; SRC=/data/fly-dvfs
+SERVER="$1"; MODE="${2:-full}"; ARMSUF="${3:-}"; SRC=/data/fly-dvfs
 case "$SERVER" in
   des02) ROOT=/code/lbsweep_logs_des02; MAXMHZ=3150; GI=(); GSEL=""; TOKCWD=/data/fly-dvfs ;;
   apl21) ROOT=/code/lbsweep_logs_apl21; MAXMHZ=2430; GI=(-i 0); GSEL="-i 0"; TOKCWD=/data/fly-dvfs-grokbot/work ;;
@@ -96,6 +96,6 @@ else
   while read -r name ds b o pf dc; do
     [[ -z "$name" || "$name" == \#* ]] && continue
     run_one "$name" "$ds" "$b" "$o" "$pf" "$dc"
-  done < /code/scripts/grokbot/arms_lbsweep_$SERVER.txt
+  done < /code/scripts/grokbot/arms_lbsweep_${SERVER}${ARMSUF:+_$ARMSUF}.txt
 fi
 echo "lbsweep campaign $SERVER $MODE end $(date -Is)" | tee -a "$STATUS"

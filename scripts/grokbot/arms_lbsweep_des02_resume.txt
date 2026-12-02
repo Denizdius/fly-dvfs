@@ -1,0 +1,21 @@
+# LongBench prefill-cap sweep arms, des02 (RTX 4070 Ti), Qwen3.5-2B. name dataset batch out_tokens pf_pct dec_pct  (caps = % of MAX 3150 MHz)
+# Deniz 2 Dec (t401u): decode cap = the shape's best static cap from static_des02_v2 (sustrel_*, ref = max); prefill cap = 90, 85, 80, 75 (4 runs per shape).
+# The arm with pf == dec is a static run at that cap; it is run anyway (same-session control; static sweeps are from other sessions, drift matters).
+# Order alternates 90->75 / 75->90 per shape to spread any session drift. One dummy (discarded) first.
+# RESUME after the 2 Dec ~19:23 Istanbul reboot (t417u): only arms without an exit=0 END line; dummy2 first (same pair as the first dummy). Same arms/settings.
+dummy2_longbench_b64 longbench 64 500 80 75
+longbench_b64_pf80 longbench 64 500 80 75
+longbench_b64_pf85 longbench 64 500 85 75
+longbench_b64_pf90 longbench 64 500 90 75
+longbench_b128_pf90 longbench 128 500 90 75
+longbench_b128_pf85 longbench 128 500 85 75
+longbench_b128_pf80 longbench 128 500 80 75
+longbench_b128_pf75 longbench 128 500 75 75
+longbench_b256_pf75 longbench 256 500 75 75
+longbench_b256_pf80 longbench 256 500 80 75
+longbench_b256_pf85 longbench 256 500 85 75
+longbench_b256_pf90 longbench 256 500 90 75
+longbench_b256_o2000_pf90 longbench 256 2000 90 75
+longbench_b256_o2000_pf85 longbench 256 2000 85 75
+longbench_b256_o2000_pf80 longbench 256 2000 80 75
+longbench_b256_o2000_pf75 longbench 256 2000 75 75
