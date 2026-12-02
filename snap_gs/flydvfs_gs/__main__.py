@@ -1,0 +1,564 @@
+"""gs controller: GPOEO online golden-section search of the SM clock cap, one search per phase (prefill / decode).
+
+usage: python -m flydvfs_gs --out DIR [--gpu 0] [--max-mhz 2430] [--shape NAME --memory FILE] -- application args...
+
+Search: flydvfs_gs/golden.py = GPOEO's local search (Wang et al., IEEE TPDS 2022, DOI 10.1109/TPDS.2021.3137867;
+github.com/ruixueqingyang/GPOEO @37d5a34, EPOpt/PyEPOpt.py L1263-1606, StateReward.py L15-21), objective EDP,
+with the two agreed reductions: R1 start at the 100 % gear (no XGBoost prediction), R2 keep the best measured gear
+(no polynomial smoothing). Gears = the card's supported SM clocks (NVML, at the max memory clock) between 60 % and
+100 % of the max clock; radius = int(0.10 x number of supported clocks of the card), as GPOEO.
+
+Our guardrails (labelled ours, Deniz t420u):
+- G1 per-phase search: a scheduler step is prefill when (total - decode)/total > 0.1 (h5 rule); a prefill wave lasts
+  until no prefill step arrived for 0.3 s; during a wave the clock follows the prefill phase, otherwise the decode phase.
+  Each phase has its own search, trials and held cap.
+- G2 settle: steps that start less than 0.3 s after a clock change are not measured.
+- G3 trial: about 5 s of the phase's own steps at the trial gear (pauses while the other phase owns the clock);
+  score = EDP per token = (J/token) x (s/token); decode tokens = all scheduled tokens of decode steps,
+  prefill tokens = prefill tokens (h5/h7 units). NVML energy counter (100 ms, interpolated).
+- G4 a trial is discarded and the same gear measured again when the running count inside it varies by more
+  than 15 % (max - min > 0.15 x max).
+- G5 re-search only on drift: while a phase holds its cap, 5 s windows of its own steps give power at the cap,
+  tokens/s and the running count; GPOEO's min/max fluctuation (max - min)/mean (PyEPOpt.py L645-693) above
+  DRIFT_THR for any of the three starts a new search: local (from the held gear) below 0.5, full (from 100 %) above,
+  as GPOEO L700-711. Thresholds are proposals pending Deniz.
+- G6 very short runs: with --memory, a shape whose previous run had a generation window < SHORT_RUN_S holds the caps
+  stored for it (no search). Every run stores its best measured caps for the next run of the shape.
+- G7 capping starts at the first hook step; model load and warm-up stay at 100 % (unlocked).
+Caps are logged in MHz and in % of the max clock (--max-mhz, default NVML max). 100 % = unlocked (clocks reset).
+Logs: steps.csv, nvml.csv, gs_decisions.csv, gs_summary.json (every trial, every search event, state)."""
+from __future__ import annotations
+import argparse, bisect, csv, json, os, signal, socket, statistics as st, struct, subprocess, sys, tempfile, threading, time
+from pathlib import Path
+import pynvml as N
+from .golden import Search, radius_for
+
+# ---- constants (written here on purpose; no environment or config indirection) ----
+TICK = 0.025            # controller loop period (s), as h7
+RATIO_THR = 0.1         # G1 prefill step: prefill share of scheduled tokens > 0.1 (h5 rule)
+WAVE_GAP = 0.3          # G1 prefill wave ends 0.3 s after the last prefill step (h5 / PO rule)
+SETTLE_S = 0.3          # G2 not measured for 0.3 s after each clock change
+TRIAL_S = 5.0           # G3 measured seconds per trial
+BATCH_TOL = 0.15        # G4 discard a trial if the running count varies by more than 15 %
+FLOOR_PCT = 60.0        # agreed search range 60..100 % of max
+DRIFT_WINDOW_S = 5.0    # G5 monitoring window (s of the phase's own steps)
+DRIFT_THR = 0.30        # G5 PROPOSAL: GPOEO PowerError for a non-periodic state (PyEPOpt.py L520); same value for tokens/s and batch
+FULL_RESTART = 0.5      # G5 GPOEO ReFullMeasureThreshold (PyEPOpt.py L522): fluctuation >= 0.5 -> full restart from 100 %
+SHORT_RUN_S = 60.0      # G6 PROPOSAL: a shape is "very short" when its previous generation window was < 60 s
+FOLLOW_MAX_S = 3.0      # switch-follow latency is logged up to 3 s (log only, no control use)
+CROSS_TRIAL_RESTART = False   # PROPOSAL Q7 (off until Deniz decides): restart the search from 100 % when an accepted trial's
+                              # mean running count differs by > BATCH_TOL from the search's first accepted trial
+FMT = struct.Struct("<dQIIIQII")
+HOOK_DIR = str(Path(__file__).resolve().parent / "hook")
+
+
+class Hook:
+    """Receives scheduler-step datagrams; keeps every step (t, seq, tot, dec, nreq, ctx, nw, nr)."""
+    def __init__(self, path, out, level_at):
+        self.path = path
+        self.s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        self.s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 << 20)
+        self.s.bind(path)
+        self.s.settimeout(0.2)
+        self.f = open(out / "steps.csv", "w", newline="")
+        self.w = csv.writer(self.f)
+        self.w.writerow(["t", "seq", "total_tokens", "decode_tokens", "prefill_tokens", "prefill_ratio", "n_reqs", "ctx_sum", "waiting", "running", "level"])
+        self.lock = threading.Lock()
+        self.steps = []
+        self.n = 0
+        self.last_seq = 0
+        self.first_t = None
+        self.level_at = level_at
+        self.stop = threading.Event()
+        self.th = threading.Thread(target=self.run, daemon=True)
+        self.th.start()
+
+    def run(self):
+        while not self.stop.is_set():
+            try:
+                d = self.s.recv(64)
+            except socket.timeout:
+                continue
+            except OSError:
+                return
+            if len(d) != FMT.size:
+                continue
+            t, seq, tot, dec, nreq, ctx, nw, nr = FMT.unpack(d)
+            pre = tot - dec
+            self.w.writerow([f"{t:.6f}", seq, tot, dec, pre, f"{(pre / tot if tot else 0):.6f}", nreq, ctx, nw, nr, self.level_at(t)])
+            with self.lock:
+                if self.first_t is None:
+                    self.first_t = t
+                self.n += 1
+                self.last_seq = seq
+                self.steps.append((t, seq, tot, dec, nreq, ctx, nw, nr))
+            if self.n % 500 == 0:
+                self.f.flush()
+
+    def close(self):
+        self.stop.set()
+        self.th.join(timeout=2)
+        self.f.close()
+        self.s.close()
+        try:
+            os.unlink(self.path)
+        except OSError:
+            pass
+
+
+class Gpu:
+    def __init__(self, idx, out):
+        N.nvmlInit()
+        self.h = N.nvmlDeviceGetHandleByIndex(idx)
+        self.lock = threading.Lock()
+        mem_max = N.nvmlDeviceGetMaxClockInfo(self.h, N.NVML_CLOCK_MEM)
+        try:
+            self.supported = sorted(set(N.nvmlDeviceGetSupportedGraphicsClocks(self.h, mem_max)))
+        except N.NVMLError:
+            self.supported = []
+        self.sm_max = N.nvmlDeviceGetMaxClockInfo(self.h, N.NVML_CLOCK_SM)
+        self.locked = None
+        self.rows = []          # (t, power_w, sm_mhz, util, energy_j)
+        self.stop = threading.Event()
+        self.f = open(out / "nvml.csv", "w", newline="")
+        self.w = csv.writer(self.f)
+        self.w.writerow(["t", "power_w", "energy_mj", "sm_mhz", "mem_mhz", "util_gpu", "lock_mhz"])
+        self.th = threading.Thread(target=self.run, daemon=True)
+        self.th.start()
+
+    def snap(self, mhz):
+        if not self.supported:
+            return int(round(mhz))
+        i = bisect.bisect_left(self.supported, mhz)
+        cands = [self.supported[j] for j in (i - 1, i) if 0 <= j < len(self.supported)]
+        return min(cands, key=lambda c: (abs(c - mhz), c))
+
+    def sm(self):
+        with self.lock:
+            return N.nvmlDeviceGetClockInfo(self.h, N.NVML_CLOCK_SM)
+
+    def run(self):
+        nxt = time.monotonic()
+        while not self.stop.is_set():
+            t = time.monotonic()
+            try:
+                with self.lock:
+                    p = N.nvmlDeviceGetPowerUsage(self.h) / 1000
+                    e = N.nvmlDeviceGetTotalEnergyConsumption(self.h)
+                    sm = N.nvmlDeviceGetClockInfo(self.h, N.NVML_CLOCK_SM)
+                    mc = N.nvmlDeviceGetClockInfo(self.h, N.NVML_CLOCK_MEM)
+                    u = N.nvmlDeviceGetUtilizationRates(self.h).gpu
+                    self.rows.append((t, p, sm, u, e / 1000.0))
+                self.w.writerow([f"{t:.4f}", f"{p:.2f}", e, sm, mc, u, self.locked or ""])
+            except N.NVMLError:
+                pass
+            nxt += 0.1
+            d = nxt - time.monotonic()
+            if d > 0:
+                time.sleep(d)
+            else:
+                nxt = time.monotonic()
+
+    def energy_at(self, t):
+        """Cumulative energy (J) at monotonic time t, linear interpolation of the 100 ms counter."""
+        with self.lock:
+            rows = self.rows
+            n = len(rows)
+            if n == 0:
+                return None
+            i = bisect.bisect_left(rows, (t,))
+            if i <= 0:
+                return rows[0][4]
+            if i >= n:
+                return None   # not sampled yet
+            a, b = rows[i - 1], rows[i]
+        if b[0] <= a[0]:
+            return b[4]
+        return a[4] + (b[4] - a[4]) * (t - a[0]) / (b[0] - a[0])
+
+    def powers(self, t0, t1):
+        with self.lock:
+            i = bisect.bisect_left(self.rows, (t0,))
+            j = bisect.bisect_left(self.rows, (t1,))
+            return [(r[0], r[1]) for r in self.rows[i:j]]
+
+    def set_lock(self, mhz):
+        with self.lock:
+            if mhz is None:
+                try:
+                    N.nvmlDeviceResetGpuLockedClocks(self.h)
+                except N.NVMLError:
+                    pass
+            else:
+                N.nvmlDeviceSetGpuLockedClocks(self.h, 0, mhz)
+        self.locked = mhz
+
+    def reset(self):
+        try:
+            with self.lock:
+                N.nvmlDeviceResetGpuLockedClocks(self.h)
+        except N.NVMLError:
+            pass
+        self.locked = None
+
+    def close(self):
+        self.stop.set()
+        self.th.join(timeout=2)
+        self.f.close()
+
+
+class Phase:
+    def __init__(self, name, is_pf):
+        self.name = name; self.is_pf = is_pf
+        self.mode = "idle"          # idle | search | hold | reuse
+        self.search = None; self.search_info = None; self.searches = []
+        self.trial = None           # accumulator of the running trial
+        self.held = None            # held gear index
+        self.reward_default = None  # EDP/token of the last 100 % trial (logged; would be the 0.75-rule denominator if enabled)
+        self.trials = []            # every trial (accepted and discarded)
+        self.mon = None; self.dq = {}; self.monitor = []
+        self.ph_time = 0.0
+
+    def new_trial(self, gear):
+        self.trial = dict(gear=gear, dt=0.0, tok=0, E=0.0, n=0, rmin=None, rmax=None, rsum=0.0, t0=None)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", type=Path, required=True)
+    ap.add_argument("--gpu", type=int, default=0)
+    ap.add_argument("--max-mhz", type=int, default=None, help="cap reference = card MAX SM clock (default NVML max)")
+    ap.add_argument("--shape", default=None, help="shape name for the short-run memory (G6)")
+    ap.add_argument("--memory", type=Path, default=None, help="JSON file with the caps of earlier runs per shape (G6)")
+    ap.add_argument("command", nargs=argparse.REMAINDER)
+    a = ap.parse_args(argv)
+    cmd = [c for c in a.command if c != "--"]
+    out = a.out
+    out.mkdir(parents=True, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix="gs-")
+    sock = os.path.join(tmp, "hook.sock")
+    gpu = Gpu(a.gpu, out)
+    gpu.reset()
+    REF = a.max_mhz or gpu.sm_max
+    # ---- gear grid: GPOEO gears = every supported SM clock (paper 5.1.1; PowerManager.cpp L23-25, L89) ----
+    card = [c for c in gpu.supported if c <= REF] or list(range(210, REF + 1, 15))
+    n_card = len(card)
+    gears = [c for c in card if c >= FLOOR_PCT / 100 * REF - 1e-9 and c < REF] + [REF]   # last gear = 100 % (unlocked)
+    TOP = len(gears) - 1
+    RADIUS = radius_for(n_card)
+    pct = lambda g: round(100.0 * gears[g] / REF, 2)
+    mhz = lambda g: gears[g]
+    S = dict(gear=TOP, hist=[(0.0, TOP)], switches=0, last_switch=-1e9, follow=None, follow_s=[], gear_time={}, t_first=None)
+
+    def gear_at(t):
+        h = S["hist"]
+        for i in range(len(h) - 1, -1, -1):
+            if h[i][0] <= t:
+                return h[i][1]
+        return TOP
+    hook = Hook(sock, out, lambda t: pct(gear_at(t)))
+    log = open(out / "gs_decisions.csv", "w", newline="")
+    lw = csv.writer(log)
+    lw.writerow(["t", "t_rel", "phase", "event", "gear", "mhz", "pct_of_max", "detail"])
+    t0 = time.monotonic()
+
+    def dlog(phase, event, gear=None, detail=""):
+        t = time.monotonic()
+        lw.writerow([f"{t:.4f}", f"{t - t0:.3f}", phase, event, "" if gear is None else gear,
+                     "" if gear is None else mhz(gear), "" if gear is None else pct(gear), detail])
+        log.flush()
+
+    def apply(g, why):
+        now = time.monotonic()
+        if g == S["gear"]:
+            return False
+        frm = gpu.sm()
+        gpu.set_lock(None if g == TOP else mhz(g))
+        prev = S["gear"]
+        S["gear"] = g; S["last_switch"] = now; S["switches"] += 1
+        S["hist"].append((now, g))
+        S["follow"] = dict(t=now, target=mhz(g), frm=frm)
+        dlog("ctl", "switch", g, f"{pct(prev)}% ({mhz(prev)} MHz) -> {pct(g)}% ({'unlocked' if g == TOP else str(mhz(g)) + ' MHz'}) {why}")
+        return True
+
+    def watch_follow(now):
+        f = S["follow"]
+        if f is None:
+            return
+        c = gpu.sm()
+        ok = abs(c - f["target"]) <= 30 if f["target"] < f["frm"] else c >= f["frm"] + 0.6 * (f["target"] - f["frm"])
+        if ok or now - f["t"] > FOLLOW_MAX_S:
+            S["follow_s"].append(round(now - f["t"], 3) if ok else None); S["follow"] = None
+
+    # ---- G6 memory ----
+    memory = {}
+    if a.memory and a.memory.exists():
+        try:
+            memory = json.loads(a.memory.read_text())
+        except Exception:
+            memory = {}
+    prev = memory.get(a.shape) if a.shape else None
+    reuse = bool(prev and prev.get("gen_window_s") is not None and prev["gen_window_s"] < SHORT_RUN_S
+                 and prev.get("max_ref_mhz") == REF)
+
+    def nearest_gear(m):
+        return min(range(len(gears)), key=lambda i: abs(gears[i] - m))
+
+    Dc = Phase("decode", False); Fp = Phase("prefill", True)
+
+    def start_search(C, kind, start, now, why=""):
+        dflt = None    # PENDING Deniz: GPOEO's 0.75 rule (PyEPOpt.py L1489) is inactive (see golden.LOW_STOP)
+        C.search = Search(start=start, floor=0, radius=RADIUS, reward_default=dflt)
+        C.mode = "search"; C.trial = None; C.mon = None; C.dq = {}
+        C.search_run_ref = None
+        C.search_info = dict(id=len(C.searches) + 1, kind=kind, why=why, start_gear=start, start_mhz=mhz(start), start_pct=pct(start),
+                             radius_gears=RADIUS, t_start=round(now - t0, 3), reward_default_given=dflt)
+        C.searches.append(C.search_info)
+        dlog(C.name, "search_start", start, f"{kind} radius {RADIUS} gears {why}")
+
+    def finish_search(C, now):
+        g = C.search.result
+        info = C.search_info
+        info.update(t_end=round(now - t0, 3), duration_s=round(now - t0 - info["t_start"], 3), result_gear=g, result_mhz=mhz(g),
+                    result_pct=pct(g), n_measured=len(C.search.R), reward_default_used=C.search.reward_default,
+                    measured={str(k): dict(mhz=mhz(k), pct=pct(k), edp_per_tok=v) for k, v in sorted(C.search.R.items())},
+                    events=[list(e) for e in C.search.log])
+        C.held = g; C.mode = "hold"; C.search = None; C.trial = None
+        C.mon = None; C.dq = {}
+        dlog(C.name, "search_end", g, f"best measured of {info['n_measured']} gears after {info['duration_s']} s")
+
+    def want(C):
+        if C.mode == "search":
+            g = C.search.want()
+            return TOP if g is None else g
+        if C.mode in ("hold", "reuse"):
+            return C.held
+        return TOP
+
+    if reuse:
+        for C, key in ((Dc, "decode_mhz"), (Fp, "prefill_mhz")):
+            m = prev.get(key) or prev.get("decode_mhz")
+            if m:
+                C.held = nearest_gear(m); C.mode = "reuse"
+
+    stop = {"sig": False}
+
+    def on_term(*_):
+        stop["sig"] = True
+    signal.signal(signal.SIGTERM, on_term)
+    env = os.environ.copy()
+    env["FLYDVFS_HOOK_SOCK"] = sock
+    env["PYTHONPATH"] = HOOK_DIR + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    proc = None
+    rc = 1
+    summary = dict(controller="gs", method="GPOEO online local search (golden section), objective EDP per token",
+                   source=dict(paper="Wang et al., Dynamic GPU Energy Optimization for Machine Learning Training Workloads, IEEE TPDS 2022",
+                               doi="10.1109/TPDS.2021.3137867", code="github.com/ruixueqingyang/GPOEO@37d5a340ca30",
+                               reductions=["R1 start at 100 % (no XGBoost start)", "R2 best measured gear (no smoothing fit)"]),
+                   constants=dict(TICK=TICK, RATIO_THR=RATIO_THR, WAVE_GAP=WAVE_GAP, SETTLE_S=SETTLE_S, TRIAL_S=TRIAL_S, BATCH_TOL=BATCH_TOL,
+                                  FLOOR_PCT=FLOOR_PCT, DRIFT_WINDOW_S=DRIFT_WINDOW_S, DRIFT_THR=DRIFT_THR, FULL_RESTART=FULL_RESTART,
+                                  SHORT_RUN_S=SHORT_RUN_S),
+                   gpu=N.nvmlDeviceGetName(gpu.h), sm_max_nvml=gpu.sm_max, max_ref_mhz=REF, n_card_gears=n_card,
+                   radius_gears=RADIUS, gears_mhz=gears, gears_pct=[pct(i) for i in range(len(gears))],
+                   power_limit_w=N.nvmlDeviceGetEnforcedPowerLimit(gpu.h) / 1000, command=cmd, shape=a.shape,
+                   memory_file=str(a.memory) if a.memory else None, memory_entry=prev, reuse=reuse)
+    tg0 = time.monotonic()
+    waves = []
+    try:
+        proc = subprocess.Popen(cmd, env=env)
+        while proc.poll() is None and hook.first_t is None and not stop["sig"]:
+            time.sleep(0.05)
+        tg0 = time.monotonic()
+        summary["first_step_after_launch_s"] = round(tg0 - t0, 2)
+        dlog("ctl", "first_step", None, "hook active; capping starts" + (" (reuse of stored caps)" if reuse else ""))
+        S["last_switch"] = tg0          # G2/G7: the first 0.3 s after the first step are not measured
+        idx = 0
+        wave_on = False; wave_t0 = 0.0; last_pf_t = -1e9
+        last_tick = time.monotonic()
+
+        def owner():
+            return Fp if wave_on else Dc
+
+        def close_trial(C, t_end):
+            tr = C.trial; C.trial = None
+            g = tr["gear"]
+            row = dict(t_rel=round(t_end - t0, 3), phase=C.name, search_id=C.search_info["id"] if C.search_info else None,
+                       gear=g, mhz=mhz(g), pct=pct(g), dt_s=round(tr["dt"], 4), energy_j=round(tr["E"], 3), tokens=tr["tok"],
+                       steps=tr["n"], running_min=tr["rmin"], running_max=tr["rmax"],
+                       running_mean=round(tr["rsum"] / max(tr["n"], 1), 2), wall_s=round(t_end - tr["t0"], 3))
+            if tr["rmax"] is not None and tr["rmax"] - tr["rmin"] > BATCH_TOL * max(tr["rmax"], 1):
+                row.update(edp_per_tok=None, accepted=False, reason=f"running {tr['rmin']}..{tr['rmax']} varies > {BATCH_TOL:.0%}")
+                C.trials.append(row)
+                dlog(C.name, "trial_reject", g, row["reason"])
+                return
+            score = (tr["E"] / tr["tok"]) * (tr["dt"] / tr["tok"])
+            row.update(j_per_tok=tr["E"] / tr["tok"], s_per_tok=tr["dt"] / tr["tok"], edp_per_tok=score, accepted=True, reason="")
+            C.trials.append(row)
+            if g == TOP:
+                C.reward_default = score
+            dlog(C.name, "trial", g, f"EDP/token {score:.6g} (J/tok {row['j_per_tok']:.5g}, s/tok {row['s_per_tok']:.5g}, {tr['tok']} tok, run {row['running_mean']})")
+            ref = getattr(C, "search_run_ref", None)
+            if ref is None:
+                C.search_run_ref = row["running_mean"]
+            elif CROSS_TRIAL_RESTART and abs(row["running_mean"] - ref) > BATCH_TOL * max(ref, 1):
+                C.search_info.update(aborted=True, t_end=round(t_end - t0, 3))
+                start_search(C, "full_restart", TOP, t_end, f"running {ref} -> {row['running_mean']} during the search (Q7)")
+                return
+            C.search.report(g, score)
+            if C.search.done:
+                finish_search(C, t_end)
+
+        def monitor(C, t_end):
+            m = C.mon; C.mon = None
+            vals = dict(power_w=m["E"] / m["dt"], tok_per_s=m["tok"] / m["dt"], running=m["rsum"] / max(m["n"], 1))
+            fl = {}
+            for k, v in vals.items():
+                lo, hi = C.dq.get(k, (v, v))
+                lo, hi = min(lo, v), max(hi, v); C.dq[k] = (lo, hi)
+                mean = (lo + hi) / 2
+                fl[k] = abs(hi - lo) / mean if mean > 0 else 0.0
+            C.monitor.append(dict(t_rel=round(t_end - t0, 3), gear=C.held, **{k: round(v, 4) for k, v in vals.items()},
+                                  **{"fluct_" + k: round(v, 4) for k, v in fl.items()}))
+            worst = max(fl, key=fl.get)
+            if fl[worst] > DRIFT_THR:
+                kind = "local_restart" if fl[worst] < FULL_RESTART else "full_restart"
+                start = C.held if kind == "local_restart" else TOP
+                start_search(C, kind, start, t_end, f"{worst} fluctuation {fl[worst]:.3f} > {DRIFT_THR}")
+
+        while proc.poll() is None and not stop["sig"]:
+            time.sleep(TICK)
+            now = time.monotonic()
+            el = now - last_tick; last_tick = now
+            S["gear_time"][S["gear"]] = S["gear_time"].get(S["gear"], 0.0) + el
+            watch_follow(now)
+            with hook.lock:
+                new = hook.steps[idx:]
+            with gpu.lock:
+                t_nv = gpu.rows[-1][0] if gpu.rows else 0.0
+            m = 0
+            while m + 1 < len(new) and new[m + 1][0] <= t_nv:
+                m += 1
+            for j in range(m):
+                s, s2 = new[j], new[j + 1]
+                idx += 1
+                t, seq, tot, dec, nreq, ctx, nw, nr = s
+                dt = s2[0] - t
+                is_pf = tot > 0 and (tot - dec) / tot > RATIO_THR
+                if is_pf:
+                    if not wave_on:
+                        wave_on = True; wave_t0 = t
+                    last_pf_t = t
+                elif wave_on and (t - last_pf_t) >= WAVE_GAP:
+                    wave_on = False; waves.append(round(last_pf_t - wave_t0, 3))
+                if not (0 < dt < 2.0) or s2[1] != seq + 1:
+                    continue
+                C = Fp if is_pf else Dc
+                C.ph_time += dt
+                if C.mode == "idle":
+                    start_search(C, "initial", TOP, t, "first step of this phase")
+                if C.mode == "reuse":
+                    continue
+                g = want(C)
+                if gear_at(t) != g or (t - S["last_switch"]) < SETTLE_S:
+                    continue
+                e0 = gpu.energy_at(t); e1 = gpu.energy_at(t + dt)
+                if e0 is None or e1 is None:
+                    continue
+                tok = (tot - dec) if C.is_pf else tot
+                if C.mode == "search":
+                    if C.trial is None or C.trial["gear"] != g:
+                        C.new_trial(g)
+                    acc = C.trial
+                else:
+                    if C.mon is None:
+                        C.mon = dict(dt=0.0, tok=0, E=0.0, n=0, rsum=0.0)
+                    acc = C.mon
+                acc["dt"] += dt; acc["tok"] += tok; acc["E"] += e1 - e0; acc["n"] += 1; acc["rsum"] += nr
+                if C.mode == "search":
+                    acc["rmin"] = nr if acc["rmin"] is None else min(acc["rmin"], nr)
+                    acc["rmax"] = nr if acc["rmax"] is None else max(acc["rmax"], nr)
+                    if acc["t0"] is None:
+                        acc["t0"] = t
+                    if acc["dt"] >= TRIAL_S and acc["tok"] > 0:
+                        close_trial(C, t + dt)
+                elif acc["dt"] >= DRIFT_WINDOW_S and acc["tok"] > 0:
+                    monitor(C, t + dt)
+            apply(want(owner()), owner().name)
+        rc = proc.wait() if proc.poll() is not None or not stop["sig"] else 143
+    except Exception as exc:
+        dlog("ctl", "error", None, repr(exc))
+        raise
+    finally:
+        gpu.reset()
+        dlog("ctl", "end", None, "reset clocks (unlocked)")
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                proc.kill(); proc.wait()
+        if proc is not None and proc.returncode is not None:
+            rc = proc.returncode
+        hook.close()
+        time.sleep(0.2)
+        gpu.close()
+        log.close()
+        with hook.lock:
+            steps = list(hook.steps)
+        gen = {}
+        if len(steps) >= 2:
+            ta, tb = steps[0][0], steps[-1][0]
+            ea, eb = gpu.energy_at(ta), gpu.energy_at(tb)
+            gen = dict(gen_window_s=round(tb - ta, 2), gen_window_energy_j=round(eb - ea, 1) if ea is not None and eb is not None else None)
+        tot_t = sum(S["gear_time"].values()) or 1.0
+        phases = {}
+        for C in (Dc, Fp):
+            if C.mode == "search" and C.search is not None:     # unfinished search: keep its state in the summary
+                C.search_info.update(unfinished=True, measured={str(k): dict(mhz=mhz(k), pct=pct(k), edp_per_tok=v) for k, v in sorted(C.search.R.items())},
+                                     events=[list(e) for e in C.search.log], pending_gear=C.search.pending)
+            best_meas = None
+            if C.mode == "search" and C.search is not None and C.search.R:
+                best_meas = min(sorted(C.search.R), key=C.search.R.get)
+            final = C.held if C.mode in ("hold", "reuse") else best_meas
+            phases[C.name] = dict(state=C.mode, held_gear=C.held, held_mhz=mhz(C.held) if C.held is not None else None,
+                                  held_pct=pct(C.held) if C.held is not None else None,
+                                  best_measured_gear=final, best_measured_mhz=mhz(final) if final is not None else None,
+                                  best_measured_pct=pct(final) if final is not None else None,
+                                  phase_time_s=round(C.ph_time, 2), n_trials=len(C.trials),
+                                  n_trials_rejected=sum(1 for r in C.trials if not r["accepted"]),
+                                  n_searches=len(C.searches), searches=C.searches, trials=C.trials, monitor=C.monitor)
+        summary.update(rc=rc, switches=S["switches"], switch_follow_s=S["follow_s"], phases=phases,
+                       n_waves=len(waves), median_wave_s=st.median(waves) if waves else None,
+                       gear_time_share={f"{pct(k)}% ({mhz(k)} MHz)": round(v / tot_t, 4) for k, v in sorted(S["gear_time"].items())},
+                       hook_msgs=hook.n, hook_missing=hook.last_seq - hook.n,
+                       wall_s=round(time.monotonic() - t0, 2), lock_after_reset=gpu.locked, **gen)
+        (out / "gs_summary.json").write_text(json.dumps(summary, indent=1, default=str))
+        # ---- G6: store this run's caps for the next run of the shape ----
+        if a.memory and a.shape:
+            ent = dict(memory.get(a.shape) or {})
+            ent.update(gen_window_s=gen.get("gen_window_s"), max_ref_mhz=REF, gpu=summary["gpu"], t=time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+                       source_run=str(out))
+            if not reuse:
+                for nm in ("decode", "prefill"):
+                    p = phases[nm]
+                    ent[nm + "_mhz"] = p["best_measured_mhz"]; ent[nm + "_pct"] = p["best_measured_pct"]
+                    ent[nm + "_settled"] = p["state"] == "hold"
+            memory[a.shape] = ent
+            try:
+                a.memory.parent.mkdir(parents=True, exist_ok=True)
+                tmpf = a.memory.with_suffix(".tmp"); tmpf.write_text(json.dumps(memory, indent=1)); os.replace(tmpf, a.memory)
+            except OSError as e:
+                print(f"[gs] memory write failed: {e}", file=sys.stderr)
+        try:
+            N.nvmlShutdown()
+        except N.NVMLError:
+            pass
+        try:
+            os.rmdir(tmp)
+        except OSError:
+            pass
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,25 @@
+"""Fake vLLM: sends scheduler-step datagrams (hook format). Decode step time t = t0*(1 + b(f_nat/f - 1))
+with b = 0.6 (memory/compute mix); prefill waves of 2 s every 20 s. Runs DURATION seconds."""
+import os, socket, struct, time, json, random, sys
+FMT = struct.Struct("<dQIIIQII"); ST = os.environ.get("MOCK_GPU_STATE", "/tmp/mock_gpu_state.json")
+dur = float(sys.argv[1]) if len(sys.argv) > 1 else 90
+s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); path = os.environ["FLYDVFS_HOOK_SOCK"]
+def setbusy(b):
+    d = {}
+    try: d = json.load(open(ST))
+    except Exception: pass
+    d["busy"] = b; json.dump(d, open(ST, "w"))
+time.sleep(1.0); setbusy(True)
+t0 = time.monotonic(); seq = 0; rng = random.Random(1)
+while time.monotonic() - t0 < dur:
+    try: lock = json.load(open(ST)).get("lock")
+    except Exception: lock = None
+    f = min(2865, lock) if lock else 2865
+    el = time.monotonic() - t0
+    pf = (el % 20) < 2.0
+    st = 0.02 * (1 + 0.6 * (2865 / f - 1)) * (1 + rng.gauss(0, 0.02))
+    tot, dec = (2048, 32) if pf else (64, 64)
+    seq += 1
+    s.sendto(FMT.pack(time.monotonic(), seq, tot, dec, 64, 64 * 600, 0, 64), path)
+    time.sleep(st)
+setbusy(False)
