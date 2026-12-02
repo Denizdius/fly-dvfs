@@ -1,0 +1,33 @@
+# LongBench prefill-cap sweep arms, apl21 (RTX PRO 6000 Blackwell, GPU 0), Qwen3.5-2B. name dataset batch out_tokens pf_pct dec_pct  (caps = % of MAX 2430 MHz)
+# Deniz 2 Dec (t401u): decode cap = the shape's best static cap from static_apl21_v2 (sustrel_*, ref = max); prefill cap = 90, 85, 80, 75 (4 runs per shape).
+# The arm with pf == dec is a static run at that cap; it is run anyway (same-session control; static sweeps are from other sessions, drift matters).
+# Order alternates 90->75 / 75->90 per shape to spread any session drift. One dummy (discarded) first.
+dummy_longbench_b64 longbench 64 500 85 80
+longbench_b8_pf90 longbench 8 500 90 75
+longbench_b8_pf85 longbench 8 500 85 75
+longbench_b8_pf80 longbench 8 500 80 75
+longbench_b8_pf75 longbench 8 500 75 75
+longbench_b16_pf75 longbench 16 500 75 80
+longbench_b16_pf80 longbench 16 500 80 80
+longbench_b16_pf85 longbench 16 500 85 80
+longbench_b16_pf90 longbench 16 500 90 80
+longbench_b32_pf90 longbench 32 500 90 80
+longbench_b32_pf85 longbench 32 500 85 80
+longbench_b32_pf80 longbench 32 500 80 80
+longbench_b32_pf75 longbench 32 500 75 80
+longbench_b64_pf75 longbench 64 500 75 80
+longbench_b64_pf80 longbench 64 500 80 80
+longbench_b64_pf85 longbench 64 500 85 80
+longbench_b64_pf90 longbench 64 500 90 80
+longbench_b128_pf90 longbench 128 500 90 80
+longbench_b128_pf85 longbench 128 500 85 80
+longbench_b128_pf80 longbench 128 500 80 80
+longbench_b128_pf75 longbench 128 500 75 80
+longbench_b256_pf75 longbench 256 500 75 80
+longbench_b256_pf80 longbench 256 500 80 80
+longbench_b256_pf85 longbench 256 500 85 80
+longbench_b256_pf90 longbench 256 500 90 80
+longbench_b256_o2000_pf90 longbench 256 2000 90 75
+longbench_b256_o2000_pf85 longbench 256 2000 85 75
+longbench_b256_o2000_pf80 longbench 256 2000 80 75
+longbench_b256_o2000_pf75 longbench 256 2000 75 75
