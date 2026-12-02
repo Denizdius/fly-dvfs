@@ -38,8 +38,8 @@ Agreed reductions (Deniz t420u):
       the result is the argmin of the measured rewards of this search (GPOEO's SelectOptGear for EDP is an argmin,
       StateReward.py L61-69, applied here to the measured points instead of the smoothed ones).
 
-Pending questions for Deniz (see DECISIONS.md, t420u): the 0.75 rule (GPOEO's RewardDefault is 1.0 for EDP),
-the gear grid, MAX_LOOPS (ours, safety only), local restarts searching only downward (GPOEO EDP behaviour).
+Decided by Deniz (DECISIONS.md, t420u answers): the 0.75 rule is OFF (Q1); gears = NVML supported clocks (Q3);
+MAX_LOOPS is ours, safety only (Q11). Restarts always start at the 100 % gear (Q4, decided in the controller).
 """
 from __future__ import annotations
 import math
@@ -51,7 +51,7 @@ MIN_INTERVAL = 7                         # PyEPOpt.py L1543: while GearHigh - Ge
 MAX_TRY = 5                              # PyEPOpt.py L1543: TryCount <= 5 (=> at most 6 new gears inside the golden loop)
 LOW_STOP = 0.75                          # PyEPOpt.py L1489. For Obj EDP GPOEO's RewardDefault is the constant 1.0 (L1048),
                                          # so the rule depends on the reward's units: inert for E*T per period (J*s >> 1),
-                                         # always firing for the aperiodic Power/IPS^2 reward. PENDING Deniz: the controller
+                                         # always firing for the aperiodic Power/IPS^2 reward. Deniz Q1: OFF. The controller
                                          # passes reward_default=None (rule inactive, = GPOEO stable-state EDP behaviour).
 MAX_LOOPS = 200                          # ours: safety bound on loop iterations without a new measurement (never hit in tests)
 

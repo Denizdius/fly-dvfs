@@ -1,5 +1,5 @@
 #!/bin/bash
-# start the gs container (run on the host). DRAFT, not run yet. usage: launch_gs.sh SERVER [first|full|sanity]   SERVER = des02 | apl21
+# start the gs container (run on the host). usage: launch_gs.sh SERVER [first|full|sanity]   SERVER = des02 | apl21
 # Refuses to start if the GPU we use has a compute process (des02: any GPU; apl21: GPU 0) or if ANY container is running.
 # Existing images only (no build): des02 dvfs:latest, apl21 fly-dvfs:latest. Clocks are reset when the campaign ends.
 SERVER="$1"; MODE="${2:-first}"

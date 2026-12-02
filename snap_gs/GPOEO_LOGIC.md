@@ -87,18 +87,20 @@ while GearHigh - GearLow >= 7 and TryCount <= 5:                   # L1543
 |---|---|---|
 | XGBoost-predicted start gear | start = 100 % gear | agreed reduction R1 |
 | cubic smoothing + argmin | argmin of the measured gears (ties → lowest gear) | agreed reduction R2 |
-| gears = every supported SM clock | every NVML supported clock (at max memory clock) in [60 %, 100 %] of max; apl21: 301 card gears, 130 in range, 7.5 MHz steps | as GPOEO (question Q3) |
+| gears = every supported SM clock | every NVML supported clock (at max memory clock) in [60 %, 100 %] of max; apl21: 301 card gears, 130 in range, 7.5 MHz steps | as GPOEO (Q3 approved) |
 | NumGears for the radius = all card gears | `int(0.10 × n_card_gears)`; apl21 30 gears = 225 MHz = 9.3 % of max | as GPOEO |
 | 0.15 radius when the memory clock is low | never used (the memory clock is never changed) | as GPOEO |
 | tmpGearBegin 450 MHz | floor gear = lowest clock ≥ 60 % of max | agreed range |
 | BetterFactor 0.85, IsBetter strict, golden ratio, `>= 7`, `TryCount <= 5`, rounding | identical; checked against a literal transcription (tests/gpoeo_reference.py) on 5000 random cases | as GPOEO |
-| upward walk skipped for EDP | skipped | as GPOEO (question Q4 for local restarts) |
-| 0.75 rule with RewardDefault = 1.0 | inactive (question Q1) | pending |
-| min = max lock | our plumbing locks [0, cap]; 100 % = unlocked | question Q5 |
-| 4 s sleep after a switch | 0.3 s settle | our guardrail G2 (question Q2) |
+| upward walk skipped for EDP | skipped | as GPOEO inside a search; every restart starts at 100 % (Q4 approved) |
+| 0.75 rule with RewardDefault = 1.0 | inactive | Deniz Q1: OFF |
+| min = max lock | our plumbing locks [0, cap]; 100 % = unlocked | Q5 approved |
+| 4 s sleep after a switch | 0.3 s settle | our guardrail G2 (Q2: stays 0.3 s; clock-follow latency logged) |
 | one period / fixed window | about 5 s of the phase's own steps | our guardrail G3 |
 | E·T per period | EDP per token = (J/token)·(s/token) | our guardrail G3 |
 | TestSMUtil failure → retry | trial discarded when running varies > 15 % → same gear measured again; it does not count as a try | our guardrail G4 |
-| power fluctuation > 0.3 → restart (local < 0.5, full ≥ 0.5) | same rule on 5 s windows of power at cap, tokens/s and running count; full restart starts at 100 % | our guardrail G5 (question Q6) |
+| power fluctuation > 0.3 → restart (local < 0.5, full ≥ 0.5) | same rule on 5 s windows of power at cap, tokens/s and running count; every restart starts at 100 % (GPOEO's local/full kind is logged) | our guardrail G5 (Q4, Q6 approved) |
 | — | per-phase search, short-run memory, capping from the first hook step | our guardrails G1, G6, G7 |
+| — | search restarted at 100 % when an accepted trial's running count differs > 15 % from the search's first trial | ours, Deniz Q7: ON |
+| — | prefill follows the decode cap; it gets its own search only when the median prefill wave (>= 3 waves) lasts > 1 s | ours, Deniz Q9 |
 | — | MAX_LOOPS = 200 loop iterations without a new gear → stop (never reached) | ours, safety only |

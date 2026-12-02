@@ -1,5 +1,5 @@
 #!/bin/bash
-# gs campaign (Qwen3.5-2B, one rep): GPOEO online golden-section search per phase (snap_gs/flydvfs_gs). DRAFT, not run yet.
+# gs campaign (Qwen3.5-2B, one rep): GPOEO online golden-section search per phase (snap_gs/flydvfs_gs).
 # Runs INSIDE the server's usual image with -v my_volume:/data -v fork:/code (same as campaign_h7.sh, which this copies).
 # usage: campaign_gs.sh SERVER [first|full|sanity]   SERVER = apl21 | des02
 #   sanity: dummy alpaca b64 + alpaca b64 (the second run of the shape reuses the stored cap: G6)

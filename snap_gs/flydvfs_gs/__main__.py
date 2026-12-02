@@ -11,7 +11,8 @@ with the two agreed reductions: R1 start at the 100 % gear (no XGBoost predictio
 Our guardrails (labelled ours, Deniz t420u):
 - G1 per-phase search: a scheduler step is prefill when (total - decode)/total > 0.1 (h5 rule); a prefill wave lasts
   until no prefill step arrived for 0.3 s; during a wave the clock follows the prefill phase, otherwise the decode phase.
-  Each phase has its own search, trials and held cap.
+  Deniz Q9: the prefill phase follows the decode cap (no clock change at wave edges, prefill steps not measured)
+  until the median of >= 3 completed prefill waves lasts > 1 s; from then on it has its own search, trials and cap.
 - G2 settle: steps that start less than 0.3 s after a clock change are not measured.
 - G3 trial: about 5 s of the phase's own steps at the trial gear (pauses while the other phase owns the clock);
   score = EDP per token = (J/token) x (s/token); decode tokens = all scheduled tokens of decode steps,
@@ -20,8 +21,10 @@ Our guardrails (labelled ours, Deniz t420u):
   than 15 % (max - min > 0.15 x max).
 - G5 re-search only on drift: while a phase holds its cap, 5 s windows of its own steps give power at the cap,
   tokens/s and the running count; GPOEO's min/max fluctuation (max - min)/mean (PyEPOpt.py L645-693) above
-  DRIFT_THR for any of the three starts a new search: local (from the held gear) below 0.5, full (from 100 %) above,
-  as GPOEO L700-711. Thresholds are proposals pending Deniz.
+  DRIFT_THR for any of the three starts a new search. GPOEO's local/full kind (L700-711, split at 0.5) is logged,
+  but every restart starts at the 100 % gear (Deniz Q4). Thresholds approved (Q6).
+- Q7 (Deniz: ON): an accepted trial whose mean running count differs > 15 % from the search's first accepted trial
+  restarts the search at 100 %.
 - G6 very short runs: with --memory, a shape whose previous run had a generation window < SHORT_RUN_S holds the caps
   stored for it (no search). Every run stores its best measured caps for the next run of the shape.
 - G7 capping starts at the first hook step; model load and warm-up stay at 100 % (unlocked).
@@ -42,11 +45,13 @@ TRIAL_S = 5.0           # G3 measured seconds per trial
 BATCH_TOL = 0.15        # G4 discard a trial if the running count varies by more than 15 %
 FLOOR_PCT = 60.0        # agreed search range 60..100 % of max
 DRIFT_WINDOW_S = 5.0    # G5 monitoring window (s of the phase's own steps)
-DRIFT_THR = 0.30        # G5 PROPOSAL: GPOEO PowerError for a non-periodic state (PyEPOpt.py L520); same value for tokens/s and batch
+DRIFT_THR = 0.30        # G5 (Q6 approved): GPOEO PowerError for a non-periodic state (PyEPOpt.py L520); same value for tokens/s and batch
 FULL_RESTART = 0.5      # G5 GPOEO ReFullMeasureThreshold (PyEPOpt.py L522): fluctuation >= 0.5 -> full restart from 100 %
-SHORT_RUN_S = 60.0      # G6 PROPOSAL: a shape is "very short" when its previous generation window was < 60 s
+SHORT_RUN_S = 60.0      # G6 (Q8 approved): a shape is "very short" when its previous generation window was < 60 s
 FOLLOW_MAX_S = 3.0      # switch-follow latency is logged up to 3 s (log only, no control use)
-CROSS_TRIAL_RESTART = False   # PROPOSAL Q7 (off until Deniz decides): restart the search from 100 % when an accepted trial's
+PF_WAVE_MIN_S = 1.0     # Deniz Q9: prefill gets its own search only when the median prefill wave lasts > 1 s
+PF_MIN_WAVES = 3        # Q9 detail (ours): the median is taken over >= 3 completed waves
+CROSS_TRIAL_RESTART = True    # Deniz Q7: ON. Restart the search from 100 % when an accepted trial's
                               # mean running count differs by > BATCH_TOL from the search's first accepted trial
 FMT = struct.Struct("<dQIIIQII")
 HOOK_DIR = str(Path(__file__).resolve().parent / "hook")
@@ -307,7 +312,7 @@ def main(argv=None):
     Dc = Phase("decode", False); Fp = Phase("prefill", True)
 
     def start_search(C, kind, start, now, why=""):
-        dflt = None    # PENDING Deniz: GPOEO's 0.75 rule (PyEPOpt.py L1489) is inactive (see golden.LOW_STOP)
+        dflt = None    # Deniz Q1: GPOEO's 0.75 rule (PyEPOpt.py L1489) is inactive (see golden.LOW_STOP)
         C.search = Search(start=start, floor=0, radius=RADIUS, reward_default=dflt)
         C.mode = "search"; C.trial = None; C.mon = None; C.dq = {}
         C.search_run_ref = None
@@ -328,6 +333,8 @@ def main(argv=None):
         dlog(C.name, "search_end", g, f"best measured of {info['n_measured']} gears after {info['duration_s']} s")
 
     def want(C):
+        if C.mode == "follow":
+            return want(Dc)
         if C.mode == "search":
             g = C.search.want()
             return TOP if g is None else g
@@ -357,7 +364,8 @@ def main(argv=None):
                                reductions=["R1 start at 100 % (no XGBoost start)", "R2 best measured gear (no smoothing fit)"]),
                    constants=dict(TICK=TICK, RATIO_THR=RATIO_THR, WAVE_GAP=WAVE_GAP, SETTLE_S=SETTLE_S, TRIAL_S=TRIAL_S, BATCH_TOL=BATCH_TOL,
                                   FLOOR_PCT=FLOOR_PCT, DRIFT_WINDOW_S=DRIFT_WINDOW_S, DRIFT_THR=DRIFT_THR, FULL_RESTART=FULL_RESTART,
-                                  SHORT_RUN_S=SHORT_RUN_S),
+                                  SHORT_RUN_S=SHORT_RUN_S, CROSS_TRIAL_RESTART=CROSS_TRIAL_RESTART,
+                                  PF_WAVE_MIN_S=PF_WAVE_MIN_S, PF_MIN_WAVES=PF_MIN_WAVES, restart_start="100 % (Q4)"),
                    gpu=N.nvmlDeviceGetName(gpu.h), sm_max_nvml=gpu.sm_max, max_ref_mhz=REF, n_card_gears=n_card,
                    radius_gears=RADIUS, gears_mhz=gears, gears_pct=[pct(i) for i in range(len(gears))],
                    power_limit_w=N.nvmlDeviceGetEnforcedPowerLimit(gpu.h) / 1000, command=cmd, shape=a.shape,
@@ -378,6 +386,7 @@ def main(argv=None):
 
         def owner():
             return Fp if wave_on else Dc
+        last_pf_end = -1e9
 
         def close_trial(C, t_end):
             tr = C.trial; C.trial = None
@@ -421,9 +430,8 @@ def main(argv=None):
                                   **{"fluct_" + k: round(v, 4) for k, v in fl.items()}))
             worst = max(fl, key=fl.get)
             if fl[worst] > DRIFT_THR:
-                kind = "local_restart" if fl[worst] < FULL_RESTART else "full_restart"
-                start = C.held if kind == "local_restart" else TOP
-                start_search(C, kind, start, t_end, f"{worst} fluctuation {fl[worst]:.3f} > {DRIFT_THR}")
+                gpoeo_kind = "local" if fl[worst] < FULL_RESTART else "full"
+                start_search(C, "restart", TOP, t_end, f"{worst} fluctuation {fl[worst]:.3f} > {DRIFT_THR} (GPOEO kind: {gpoeo_kind}; Q4: start at 100 %)")
 
         while proc.poll() is None and not stop["sig"]:
             time.sleep(TICK)
@@ -448,15 +456,23 @@ def main(argv=None):
                     if not wave_on:
                         wave_on = True; wave_t0 = t
                     last_pf_t = t
+                    if 0 < dt < 2.0:
+                        last_pf_end = t + dt
                 elif wave_on and (t - last_pf_t) >= WAVE_GAP:
-                    wave_on = False; waves.append(round(last_pf_t - wave_t0, 3))
+                    wave_on = False; waves.append(round(max(last_pf_end, last_pf_t) - wave_t0, 3))
+                    if Fp.mode == "follow" and len(waves) >= PF_MIN_WAVES and st.median(waves) > PF_WAVE_MIN_S:
+                        start_search(Fp, "initial", TOP, t, f"median prefill wave {st.median(waves):.2f} s > {PF_WAVE_MIN_S} s over {len(waves)} waves (Q9)")
                 if not (0 < dt < 2.0) or s2[1] != seq + 1:
                     continue
                 C = Fp if is_pf else Dc
                 C.ph_time += dt
                 if C.mode == "idle":
-                    start_search(C, "initial", TOP, t, "first step of this phase")
-                if C.mode == "reuse":
+                    if C.is_pf:
+                        C.mode = "follow"
+                        dlog(C.name, "follow_decode", None, f"prefill follows the decode cap until the median prefill wave > {PF_WAVE_MIN_S} s (Q9)")
+                    else:
+                        start_search(C, "initial", TOP, t, "first step of this phase")
+                if C.mode in ("reuse", "follow"):
                     continue
                 g = want(C)
                 if gear_at(t) != g or (t - S["last_switch"]) < SETTLE_S:
@@ -543,6 +559,7 @@ def main(argv=None):
                     p = phases[nm]
                     ent[nm + "_mhz"] = p["best_measured_mhz"]; ent[nm + "_pct"] = p["best_measured_pct"]
                     ent[nm + "_settled"] = p["state"] == "hold"
+                    # a prefill phase that only followed decode stores None (a reuse then follows the decode cap)
             memory[a.shape] = ent
             try:
                 a.memory.parent.mkdir(parents=True, exist_ok=True)
