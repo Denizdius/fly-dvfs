@@ -34,15 +34,21 @@ What is transcribed (objective "EDP"; GPOEO's code supports Obj="EDP", StateRewa
 
 Agreed reductions (Deniz t420u):
   R1  no XGBoost start: the start gear is the top gear (100 % of max), so the walk covers 100 % downward to the floor.
-  R2  no final smoothing fit (GPOEO fits degree-3 polynomials to the measured E and T, PyEPOpt.py L1613-1674):
-      the result is the argmin of the measured rewards of this search (GPOEO's SelectOptGear for EDP is an argmin,
-      StateReward.py L61-69, applied here to the measured points instead of the smoothed ones).
+  R2  (reinstated, Deniz t426: "bring back GPOEO's cubic smoothing fit"): the final gear is chosen as GPOEO does,
+      PyEPOpt.py L1613-1674 + StateReward.SelectOptGear L61-69: np.polyfit degree 3 of energy and of time over the gear
+      index of the measured gears, EDP = E_smooth x T_smooth on every integer gear between the lowest and the highest
+      measured gear, argmin (ties -> lowest gear). Units: per token (GPOEO: per period). GPOEO starts that gear range at
+      max(16, lowest measured gear) because its gear 16 is its own floor; ours is the lowest measured gear.
+      Ours (fallbacks, not in GPOEO): fewer than SMOOTH_MIN_POINTS measured gears, or a non-finite / non-positive smoothed
+      value, or a failed fit -> the best measured gear (argmin of the measured rewards).
 
 Decided by Deniz (DECISIONS.md, t420u answers): the 0.75 rule is OFF (Q1); gears = NVML supported clocks (Q3);
 MAX_LOOPS is ours, safety only (Q11). Restarts always start at the 100 % gear (Q4, decided in the controller).
 """
 from __future__ import annotations
 import math
+import warnings
+import numpy as np
 
 GOLDEN_RATIO = (1 + math.sqrt(5)) / 2   # PyEPOpt.py L1499
 RADIUS_FRAC = 0.10                       # PyEPOpt.py L1316 (0.15 only when the memory clock is lowered; we never lower it)
@@ -53,6 +59,7 @@ LOW_STOP = 0.75                          # PyEPOpt.py L1489. For Obj EDP GPOEO's
                                          # so the rule depends on the reward's units: inert for E*T per period (J*s >> 1),
                                          # always firing for the aperiodic Power/IPS^2 reward. Deniz Q1: OFF. The controller
                                          # passes reward_default=None (rule inactive, = GPOEO stable-state EDP behaviour).
+SMOOTH_MIN_POINTS = 4                    # ours: a degree-3 fit needs >= 4 measured gears, else the best measured gear
 MAX_LOOPS = 200                          # ours: safety bound on loop iterations without a new measurement (never hit in tests)
 
 
@@ -65,12 +72,37 @@ def radius_for(n_card_gears):
     return int(RADIUS_FRAC * n_card_gears)
 
 
-def local_search(start, floor, radius, R, reward_default, log):
+def smooth_select(E, T):
+    """GPOEO final smoothing (PyEPOpt.py L1613-1674) on per-token energy E and per-token time T (dicts gear -> value).
+    Returns (gear, info). gear is None (and info['why'] says why) when our fallback applies."""
+    gs = np.array(sorted(E), dtype=int)
+    if len(gs) < SMOOTH_MIN_POINTS:
+        return None, dict(why=f"{len(gs)} measured gears < {SMOOTH_MIN_POINTS}")
+    e = np.array([E[g] for g in gs], float); t = np.array([T[g] for g in gs], float)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            f_e = np.poly1d(np.polyfit(gs, e, 3)); f_t = np.poly1d(np.polyfit(gs, t, 3))
+    except Exception as exc:       # RankWarning, LinAlgError
+        return None, dict(why=f"fit failed: {exc!r}")
+    grid = np.arange(int(gs.min()), int(gs.max()) + 1, 1)
+    es, ts = f_e(grid), f_t(grid)
+    if not (np.all(np.isfinite(es)) and np.all(np.isfinite(ts))):
+        return None, dict(why="non-finite smoothed value")
+    if np.any(es <= 0) or np.any(ts <= 0):
+        return None, dict(why="non-positive smoothed value")
+    edp = es * ts
+    k = int(np.argmin(edp))                      # StateReward.SelectOptGear (EDP): argmin, first = lowest gear
+    return int(grid[k]), dict(smooth_edp=float(edp[k]), range=[int(grid[0]), int(grid[-1])], coef_e=f_e.coeffs.tolist(), coef_t=f_t.coeffs.tolist())
+
+
+def local_search(start, floor, radius, R, reward_default, log, ET=None):
     """Generator. Yields a gear index that must be measured; the caller stores the reward in R[idx] and resumes.
     start: start gear index (pred); floor: lowest allowed gear index (GPOEO tmpGearBegin);
     R: dict gear -> reward (EDP per token), fresh for every search (GPOEO resets its arrays at RESTART, L1263-1276);
+    ET: dict gear -> (energy per token, time per token) of the measured gears, or None (final = argmin of R);
     reward_default: callable returning the denominator of the 0.75 rule, or None -> rule inactive (see LOW_STOP); log: list that receives the search events.
-    Returns (via StopIteration.value) the selected gear = argmin of the measured rewards (reduction R2)."""
+    Returns (via StopIteration.value) the selected gear: GPOEO's smoothed argmin (R2), else the argmin of the measured rewards."""
     pred = start
     if pred not in R:
         log.append(("measure", "start", pred))
@@ -129,15 +161,25 @@ def local_search(start, floor, radius, R, reward_default, log):
             else:
                 gear_low = g
         log.append(("golden", gear_low, mid, gear_high, tries))
-    best = min(sorted(R), key=R.get)       # reduction R2: argmin of measured; ties -> lowest gear (np.argmin over gear-ordered arrays, StateReward L68)
-    log.append(("result", best, R[best], len(R)))
+    best_meas = min(sorted(R), key=R.get)  # ties -> lowest gear (np.argmin over gear-ordered arrays, StateReward L68)
+    best = best_meas
+    if ET is not None and any(None in ET.get(g, (None, None)) for g in R):
+        log.append(("smooth_fallback", best_meas, "energy/time per token missing"))
+    elif ET is not None:
+        sg, info = smooth_select({g: v[0] for g, v in ET.items() if g in R}, {g: v[1] for g, v in ET.items() if g in R})
+        if sg is None:
+            log.append(("smooth_fallback", best_meas, info["why"]))
+        else:
+            best = sg
+            log.append(("smooth", sg, best_meas, info["smooth_edp"], info["range"]))
+    log.append(("result", best, R.get(best), len(R)))
     return best
 
 
 class Search:
     """Event-driven wrapper: want() -> gear index to measure (or None when finished), report(idx, reward)."""
-    def __init__(self, start, floor, radius, reward_default=None):
-        self.R = {}; self.log = []; self.start = start; self.floor = floor; self.radius = radius
+    def __init__(self, start, floor, radius, reward_default=None, smooth=True):
+        self.R = {}; self.ET = {} if smooth else None; self.log = []; self.start = start; self.floor = floor; self.radius = radius
         self.reward_default = reward_default      # None -> 0.75 rule inactive; a number -> rule active with that denominator
         self.gen = None; self.pending = None; self.result = None
 
@@ -146,7 +188,7 @@ class Search:
             return None
         if self.pending is None:
             if self.gen is None:
-                self.gen = local_search(self.start, self.floor, self.radius, self.R, lambda: self.reward_default, self.log)
+                self.gen = local_search(self.start, self.floor, self.radius, self.R, lambda: self.reward_default, self.log, self.ET)
             try:
                 self.pending = next(self.gen)
             except StopIteration as e:
@@ -154,9 +196,12 @@ class Search:
                 return None
         return self.pending
 
-    def report(self, idx, reward):
+    def report(self, idx, reward, e=None, t=None):
+        """reward = measured EDP per token; e, t = its energy per token and time per token (for the final smoothing fit)."""
         assert idx == self.pending, (idx, self.pending)
         self.R[idx] = reward
+        if self.ET is not None:
+            self.ET[idx] = (e, t) if e is not None and t is not None else (None, None)
         self.pending = None
         return self.want()
 

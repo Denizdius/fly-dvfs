@@ -47,8 +47,8 @@ def run(s, gpu, sigma, rng, rule="rel100", grid=None):
     gears = [c for c in card if c >= 0.6 * REF - 1e-9 and c < REF] + [REF]
     pct = [100.0 * g / REF for g in gears]
     rad = radius_for(len(card))
-    dflt = {"rel100": None, "off": None, "literal": 1e9}[rule]   # off (controller default, PENDING): rule inactive; rel100: denominator = 100 % reward (set below); literal: GPOEO RewardDefault 1.0 with an EDP/token reward ~1e-5 -> always < 0.75
-    srch = Search(start=len(gears) - 1, floor=0, radius=rad, reward_default=dflt)
+    # 0.75 rule OFF (Deniz Q1). rule "off" = final = best measured gear (the controller before 2026-12-03); "smooth" = GPOEO final cubic smoothing (Deniz t426)
+    srch = Search(start=len(gears) - 1, floor=0, radius=rad, reward_default=None, smooth=(rule == "smooth"))
     left = s["W"]; E = T = 0.0; t_search = 0.0; ntr = 0
     def spend(p, wall):
         nonlocal left, E, T
@@ -59,10 +59,8 @@ def run(s, gpu, sigma, rng, rule="rel100", grid=None):
     while g is not None:
         w = spend(pct[g], SETTLE_S + TRIAL_S); t_search += w; ntr += 1
         if left <= 1e-9: finished = False; break
-        val = interp(s["tr"], pct[g]) * interp(s["er"], pct[g]) * (1 + rng.gauss(0, sigma))
-        if rule == "rel100" and srch.reward_default is None:
-            srch.reward_default = val          # first trial = 100 % gear
-        g = srch.report(g, val)
+        e_ = interp(s["er"], pct[g]) * (1 + rng.gauss(0, sigma)); t_ = interp(s["tr"], pct[g])    # noise on the energy term = noise on EDP
+        g = srch.report(g, e_ * t_, e_, t_)
     if finished:
         spend(pct[srch.result], 1e12)
     stored = pct[srch.result] if finished else (pct[min(sorted(srch.R), key=srch.R.get)] if srch.R else 100.0)
@@ -83,7 +81,7 @@ def main(seeds=100, sigma=0.03):
     rows = []
     for gpu in ("A100", "5090", "4070Ti", "RTXPRO6000"):
         shapes = sorted(k for k in data if k[0] == gpu)
-        for rule in ("off", "rel100", "literal"):
+        for rule in ("off", "smooth"):
             per = defaultdict(list)
             for k in shapes:
                 rng = random.Random(hash((k, rule)) & 0xffff)

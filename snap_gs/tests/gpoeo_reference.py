@@ -88,3 +88,23 @@ def gpoeo_local_search(measure, NumGears, tmpGearBegin, PredictedOptGear, Reward
     measured = np.flatnonzero(arrayReward >= 0)
     best = int(measured[np.argmin(arrayReward[measured])])            # reduction R2: argmin of measured points
     return order, best, (int(GearLow), int(GearMiddle), int(GearHigh))
+
+
+def gpoeo_final_smoothing(measured_E, measured_T, NumGears):
+    """Literal transcription of GPOEO's final smoothing for Obj EDP, stable state (PyEPOpt.py L1613-1674 + StateReward GetArrayReward /
+    SelectOptGear L61-69). measured_E / measured_T: dict gear -> energy / time. GPOEO's arrays hold 0 for unmeasured gears (filter > 0).
+    One difference on purpose: the lower end of the evaluation range is the lowest measured gear (GPOEO: max(16, lowest), its own floor)."""
+    arrayEnergySIMPLE = np.zeros(NumGears); arrayTimeSIMPLE = np.zeros(NumGears)
+    for g in measured_E:
+        arrayEnergySIMPLE[g] = measured_E[g]; arrayTimeSIMPLE[g] = measured_T[g]
+    tmpEnergySIMPLE = arrayEnergySIMPLE[arrayEnergySIMPLE > 0]
+    tmpTimeSIMPLE = arrayTimeSIMPLE[arrayEnergySIMPLE > 0]
+    arrayAllGear = np.arange(NumGears).astype(int)
+    tmpArrayGear = arrayAllGear[arrayEnergySIMPLE > 0]
+    f_Energy = np.poly1d(np.polyfit(tmpArrayGear, tmpEnergySIMPLE, 3))
+    f_Time = np.poly1d(np.polyfit(tmpArrayGear, tmpTimeSIMPLE, 3))
+    tmpArrayGear = np.arange(np.min(tmpArrayGear), np.max(tmpArrayGear) + 1, 1)
+    EnergySmooth = f_Energy(tmpArrayGear); TimeSmooth = f_Time(tmpArrayGear)
+    RewardSmooth = EnergySmooth * TimeSmooth                      # GetReward / GetArrayReward, Obj EDP, stable
+    tmpIndex = np.argmin(RewardSmooth)                            # SelectOptGear, Obj EDP
+    return int(tmpArrayGear[tmpIndex])

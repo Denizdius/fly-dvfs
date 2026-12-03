@@ -1,7 +1,8 @@
 #!/bin/bash
-# gs campaign (Qwen3.5-2B, one rep): GPOEO online golden-section search per phase (snap_gs/flydvfs_gs).
+# gs campaign (Qwen3.5 2B / 4B / 9B, one rep per arm): GPOEO online golden-section search per phase (snap_gs/flydvfs_gs).
 # Runs INSIDE the server's usual image with -v my_volume:/data -v fork:/code (same as campaign_h7.sh, which this copies).
-# usage: campaign_gs.sh SERVER [first|full|sanity]   SERVER = apl21 | des02
+# usage: campaign_gs.sh SERVER [first|full|sanity] [MODELS]   SERVER = apl21 | des02; MODELS = e.g. "2B 4B 9B" (default 2B; des02 only has 2B scripts)
+# 2026-12-03: logs go to gs_logs_<server>_v2/<model>/<arm>; the short-run memory key now includes the model.
 #   sanity: dummy alpaca b64 + alpaca b64 (the second run of the shape reuses the stored cap: G6)
 #   first : dummy alpaca b64, alpaca b64, alpaca b8, alpaca b16, longbench b8, longbench b16, longbench b256 o2000
 #   full  : the h7 order (dummy alpaca b64, alpaca b8..256, dummy longbench b64, longbench b8..256, both o2000)
@@ -10,16 +11,16 @@
 # Short-run memory (G6): $ROOT/gs_memory.json, key = <dataset>_b<batch>_o<out>; a dummy run seeds its shape.
 # Workload args, resets, 10 s rest and the GPU-0-busy pause are identical to campaign_h7.sh.
 set -u
-SERVER="$1"; MODE="${2:-full}"; SRC=/data/fly-dvfs
+SERVER="$1"; MODE="${2:-full}"; MODELS="${3:-2B}"; SRC=/data/fly-dvfs
 case "$SERVER" in
-  des02) ROOT=/code/gs_logs_des02; MAXMHZ=3150; GI="" ;;
-  apl21) ROOT=/code/gs_logs_apl21; MAXMHZ=2430; GI="-i 0" ;;   # apl21 has 2 GPUs: only GPU 0 is ours
+  des02) ROOT=/code/gs_logs_des02_v2; MAXMHZ=3150; GI="" ;;
+  apl21) ROOT=/code/gs_logs_apl21_v2; MAXMHZ=2430; GI="-i 0" ;;   # apl21 has 2 GPUs: only GPU 0 is ours
   *) echo "bad server (des02 | apl21)"; exit 2 ;;
 esac
 [ "$MODE" = sanity ] && ROOT=$ROOT/sanity
 mkdir -p "$ROOT"; STATUS="$ROOT/campaign_status.txt"
 exec > >(tee -a "$ROOT/campaign.log") 2>&1
-echo "gs campaign $SERVER $MODE start $(date -Is) max=$MAXMHZ"
+echo "gs campaign $SERVER $MODE models=$MODELS start $(date -Is) max=$MAXMHZ"
 if [ "$SERVER" = des02 ]; then
 python3 - << "PY"
 from pathlib import Path
@@ -50,21 +51,21 @@ reset_gpu() {
 fix_owner() { [ -n "${HOST_UID:-}" ] && { chown -R "$HOST_UID" "$ROOT" 2>/dev/null; chown "$HOST_UID" "$(dirname "$ROOT")" 2>/dev/null; }; }
 trap 'reset_gpu; fix_owner; echo "trap reset $(date -Is)"' EXIT
 nvidia-smi $GI --query-gpu=name,driver_version,persistence_mode,power.limit,power.default_limit,clocks.sm,clocks.max.sm --format=csv | tee "$ROOT/gpu_start.csv"
-build_cmd() {  # ds b o out -> CMD array
+build_cmd() {  # ds b o out -> CMD array (uses $MODEL)
   local ds=$1 b=$2 o=$3 out=$4 ml
   if [ "$SERVER" = des02 ]; then
     CMD=(env OUTPUT_DIR="$out/bench" bash -c 'exec bash <(sed "s|^export PYTHONPATH=|export PYTHONPATH=\${PYTHONPATH:+\$PYTHONPATH:}|" "$0")' "$SRC/TokenPowerBench/${ds}_b${b}_o${o}.sh")
     echo "${ds}_b${b}_o${o}" > "$out/case.txt"
   else
     ml=2048; [ "$ds" = alpaca ] && [ "$o" -gt 500 ] && ml=4096; [ "$ds" = longbench ] && ml=14848
-    CMD=(tokenpowerbench --model "$SRC/TokenPowerBench/Qwen3.5-2B" --dataset "$ds" --num-samples 1024 --batch-sizes "$b" --output-tokens "$o"
+    CMD=(tokenpowerbench --model "$SRC/TokenPowerBench/Qwen3.5-$MODEL" --dataset "$ds" --num-samples 1024 --batch-sizes "$b" --output-tokens "$o"
       --max-model-len "$ml" --tensor-parallel-size 1 --gpu-memory-utilization 0.85 --seed 42 --language-model-only
       --monitor gpu_only --save-gpu-usage --output-dir "$out/bench")
     if [ "$ds" = alpaca ]; then CMD+=(--dataset-path "$SRC/TokenPowerBench/alpaca.jsonl"); else CMD+=(--min-words 800 --max-words 6000); fi
   fi
 }
 run_one() {  # dataset batch out_tokens name
-  local ds=$1 b=$2 o=$3 name=$4 rc=0 out="$ROOT/2B/$4" shape="${1}_b${2}_o${3}"
+  local ds=$1 b=$2 o=$3 name=$4 rc=0 out="$ROOT/$MODEL/$4" shape="${MODEL}_${1}_b${2}_o${3}"
   mkdir -p "$out/bench"
   if [ "$SERVER" = apl21 ]; then  # never run next to another user's job on GPU 0
     while [ -n "$(nvidia-smi -i 0 --query-compute-apps=pid --format=csv,noheader)" ]; do echo "PAUSE GPU0 busy (other process) before $name $(date -Is)" | tee -a "$STATUS"; sleep 60; done
@@ -72,13 +73,15 @@ run_one() {  # dataset batch out_tokens name
   build_cmd "$ds" "$b" "$o" "$out"
   printf '%q ' "${CMD[@]}" > "$out/cmd.txt"; echo >> "$out/cmd.txt"
   reset_gpu > "$out/gpu_before.txt"
-  echo "START gs $name $(date -Is)" | tee -a "$STATUS"
+  echo "START gs $MODEL $name $(date -Is)" | tee -a "$STATUS"
   ( export PYTHONPATH=/code/snap_gs${PYTHONPATH:+:$PYTHONPATH}; python -u -m flydvfs_gs --out "$out" --max-mhz "$MAXMHZ" --shape "$shape" --memory "$ROOT/gs_memory.json" -- "${CMD[@]}" ) > "$out/run.log" 2>&1 || rc=$?
   reset_gpu > "$out/gpu_after.txt"
   local sm=$(python3 -c "import json;d=json.load(open('$out/gs_summary.json'));p=d['phases'];f=lambda n:'%s %s%%/%sMHz %str %ss'%(p[n]['state'],p[n]['best_measured_pct'],p[n]['best_measured_mhz'],p[n]['n_trials'],p[n]['n_searches']);print('dec=%s pf=%s reuse=%s sw=%s gen=%ss/%sJ'%(f('decode'),f('prefill'),d.get('reuse'),d.get('switches'),d.get('gen_window_s'),d.get('gen_window_energy_j')))" 2>/dev/null)
-  echo "END gs $name exit=$rc $sm $(date -Is)" | tee -a "$STATUS"; fix_owner
+  echo "END gs $MODEL $name exit=$rc $sm $(date -Is)" | tee -a "$STATUS"; fix_owner
   sleep 10   # rest: GPU idle between executions
 }
+for MODEL in $MODELS; do
+if [ "$SERVER" = apl21 ] && [ ! -d "$SRC/TokenPowerBench/Qwen3.5-$MODEL" ]; then echo "SKIP model $MODEL: no $SRC/TokenPowerBench/Qwen3.5-$MODEL" | tee -a "$STATUS"; continue; fi
 if [ "$MODE" = sanity ]; then
   run_one alpaca 64 500 dummy_alpaca_b64
   run_one alpaca 64 500 alpaca_b64
@@ -97,4 +100,5 @@ else
   done
   for ds in alpaca longbench; do run_one $ds 256 2000 ${ds}_b256_o2000; done
 fi
+done
 echo "gs campaign $SERVER $MODE end $(date -Is)" | tee -a "$STATUS"

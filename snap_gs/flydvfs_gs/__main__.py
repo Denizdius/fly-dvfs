@@ -4,8 +4,10 @@ usage: python -m flydvfs_gs --out DIR [--gpu 0] [--max-mhz 2430] [--shape NAME -
 
 Search: flydvfs_gs/golden.py = GPOEO's local search (Wang et al., IEEE TPDS 2022, DOI 10.1109/TPDS.2021.3137867;
 github.com/ruixueqingyang/GPOEO @37d5a34, EPOpt/PyEPOpt.py L1263-1606, StateReward.py L15-21), objective EDP,
-with the two agreed reductions: R1 start at the 100 % gear (no XGBoost prediction), R2 keep the best measured gear
-(no polynomial smoothing). Gears = the card's supported SM clocks (NVML, at the max memory clock) between 60 % and
+with one agreed reduction: R1 start at the 100 % gear (no XGBoost prediction). R2 (keep the best measured gear) was
+replaced on Deniz's t426 decision by GPOEO's final smoothing (PyEPOpt.py L1613-1674): degree-3 fits of energy per token and
+time per token over the measured gears, argmin of E x T over the integer gears between the lowest and highest measured gear.
+Ours (fallbacks): < 4 measured gears or a bad fit -> best measured gear. Gears = the card's supported SM clocks (NVML, at the max memory clock) between 60 % and
 100 % of the max clock; radius = int(0.10 x number of supported clocks of the card), as GPOEO.
 
 Our guardrails (labelled ours, Deniz t420u):
@@ -14,25 +16,28 @@ Our guardrails (labelled ours, Deniz t420u):
   Deniz Q9: the prefill phase follows the decode cap (no clock change at wave edges, prefill steps not measured)
   until the median of >= 3 completed prefill waves lasts > 1 s; from then on it has its own search, trials and cap.
 - G2 settle: steps that start less than 0.3 s after a clock change are not measured.
-- G3 trial: about 5 s of the phase's own steps at the trial gear (pauses while the other phase owns the clock);
-  score = EDP per token = (J/token) x (s/token); decode tokens = all scheduled tokens of decode steps,
-  prefill tokens = prefill tokens (h5/h7 units). NVML energy counter (100 ms, interpolated).
-- G4 a trial is discarded and the same gear measured again when the running count inside it varies by more
-  than 15 % (max - min > 0.15 x max).
+- G3 trial: whole detected load periods of the phase's own steps at the trial gear, at least 5 s (pauses while the other phase owns the
+  clock). The period comes from FFT peaks of the phase's running count (periods 0.5..15 s, adjacent-sub-curve error, +-10 %
+  refinement); GPOEO does the same on its power/instruction traces (PyEPOpt.py L791-843, window = last 2 periods or a fixed 4 s) -
+  the running count as the period source is OURS. At 5 s of trial time the period is looked up; the trial then ends after
+  ceil(5 s / T) x T of own time. No period < 15 s found: fixed 5 s. score = EDP per token = (J/token) x (s/token); decode tokens =
+  all scheduled tokens of decode steps, prefill tokens = prefill tokens (h5/h7 units). NVML energy counter (100 ms, interpolated).
+- G4 (REMOVED, Deniz t426): no trial is discarded for load changes inside it; the min/max running count of a trial is only logged.
 - G5 re-search only on drift: while a phase holds its cap, 5 s windows of its own steps give power at the cap,
   tokens/s and the running count; GPOEO's min/max fluctuation (max - min)/mean (PyEPOpt.py L645-693) above
   DRIFT_THR for any of the three starts a new search. GPOEO's local/full kind (L700-711, split at 0.5) is logged,
   but every restart starts at the 100 % gear (Deniz Q4). Thresholds approved (Q6).
-- Q7 (Deniz: ON): an accepted trial whose mean running count differs > 15 % from the search's first accepted trial
-  restarts the search at 100 %.
+- Q7 (Deniz: ON, threshold 15 % -> 50 % on t426): an accepted trial whose mean running count differs > 50 % from the search's
+  first accepted trial restarts the search at 100 %.
 - G6 very short runs: with --memory, a shape whose previous run had a generation window < SHORT_RUN_S holds the caps
   stored for it (no search). Every run stores its best measured caps for the next run of the shape.
 - G7 capping starts at the first hook step; model load and warm-up stay at 100 % (unlocked).
 Caps are logged in MHz and in % of the max clock (--max-mhz, default NVML max). 100 % = unlocked (clocks reset).
 Logs: steps.csv, nvml.csv, gs_decisions.csv, gs_summary.json (every trial, every search event, state)."""
 from __future__ import annotations
-import argparse, bisect, csv, json, os, signal, socket, statistics as st, struct, subprocess, sys, tempfile, threading, time
+import argparse, bisect, csv, json, math, os, signal, socket, statistics as st, struct, subprocess, sys, tempfile, threading, time
 from pathlib import Path
+import numpy as np
 import pynvml as N
 from .golden import Search, radius_for
 
@@ -42,7 +47,11 @@ RATIO_THR = 0.1         # G1 prefill step: prefill share of scheduled tokens > 0
 WAVE_GAP = 0.3          # G1 prefill wave ends 0.3 s after the last prefill step (h5 / PO rule)
 SETTLE_S = 0.3          # G2 not measured for 0.3 s after each clock change
 TRIAL_S = 5.0           # G3 measured seconds per trial
-BATCH_TOL = 0.15        # G4 discard a trial if the running count varies by more than 15 %
+CROSS_TRIAL_TOL = 0.50  # Q7 (Deniz t426, was 15 %): restart when a trial's mean running count differs by more than 50 % from the search's first trial
+PERIOD_MAX_S = 15.0     # G3 (ours): longest load period looked for in the running count (GPOEO Algorithm 1 style); none found -> fixed TRIAL_S
+PERIOD_MIN_S = 0.5      # G3 (ours): shortest period candidate
+PERIOD_HIST_S = 90.0    # G3 (ours): seconds of the phase's own steps kept for the period detection
+PERIOD_FS = 10.0        # G3 (ours): the running count is resampled at 10 Hz on the phase's own time axis
 FLOOR_PCT = 60.0        # agreed search range 60..100 % of max
 DRIFT_WINDOW_S = 5.0    # G5 monitoring window (s of the phase's own steps)
 DRIFT_THR = 0.30        # G5 (Q6 approved): GPOEO PowerError for a non-periodic state (PyEPOpt.py L520); same value for tokens/s and batch
@@ -52,9 +61,43 @@ FOLLOW_MAX_S = 3.0      # switch-follow latency is logged up to 3 s (log only, n
 PF_WAVE_MIN_S = 1.0     # Deniz Q9: prefill gets its own search only when the median prefill wave lasts > 1 s
 PF_MIN_WAVES = 3        # Q9 detail (ours): the median is taken over >= 3 completed waves
 CROSS_TRIAL_RESTART = True    # Deniz Q7: ON. Restart the search from 100 % when an accepted trial's
-                              # mean running count differs by > BATCH_TOL from the search's first accepted trial
+                              # mean running count differs by > CROSS_TRIAL_TOL from the search's first accepted trial
 FMT = struct.Struct("<dQIIIQII")
 HOOK_DIR = str(Path(__file__).resolve().parent / "hook")
+
+
+def detect_period(t_axis, x):
+    """Load period of the running count (ours; the idea is GPOEO's period detection, Algorithm 1 / PyEPOpt.py L791-843, applied to
+    the running count instead of the power trace). t_axis: seconds on the phase's own time axis (increasing); x: values.
+    FFT peaks >= 0.6 of the largest peak with periods in [PERIOD_MIN_S, PERIOD_MAX_S]; the candidate whose adjacent sub-curves
+    differ least (mean relative difference, needs >= 3 whole sub-curves) wins, refined +-10 %. Returns (T, err) or (None, None).
+    Same logic as gate_replay.period used in the replay of Deniz's t426 decision."""
+    t_axis = np.asarray(t_axis, float); x = np.asarray(x, float)
+    if len(t_axis) < 4 or t_axis[-1] - t_axis[0] < 4.0:
+        return None, None
+    grid = np.arange(t_axis[0], t_axis[-1], 1.0 / PERIOD_FS)
+    raw = np.interp(grid, t_axis, x)
+    if len(raw) < 40:
+        return None, None
+    y = raw - raw.mean()
+    Y = np.abs(np.fft.rfft(y)); f = np.fft.rfftfreq(len(y), 1.0 / PERIOD_FS)
+    pk = [i for i in range(1, len(Y) - 1) if Y[i] > Y[i - 1] and Y[i] >= Y[i + 1] and PERIOD_MIN_S <= 1.0 / f[i] <= PERIOD_MAX_S]
+    if not pk:
+        return None, None
+    m = max(Y[i] for i in pk)
+    cands = [1.0 / f[i] for i in pk if Y[i] >= 0.6 * m]
+
+    def err(T):
+        L = int(round(T * PERIOD_FS)); n = len(raw) // L if L else 0
+        if n < 3 or L < 3:
+            return 9.0
+        subs = [raw[i * L:(i + 1) * L] for i in range(n)]
+        return float(np.mean([np.mean(np.abs(subs[i] - subs[i + 1]) / np.maximum((np.abs(subs[i]) + np.abs(subs[i + 1])) / 2, 1e-9)) for i in range(n - 1)]))
+    best = min(cands, key=err)
+    if err(best) >= 9.0:
+        return None, None
+    T = min(np.arange(best * 0.9, best * 1.1 + 1e-9, 0.1), key=err)
+    return float(T), err(T)
 
 
 class Hook:
@@ -223,9 +266,10 @@ class Phase:
         self.trials = []            # every trial (accepted and discarded)
         self.mon = None; self.dq = {}; self.monitor = []
         self.ph_time = 0.0
+        self.rs_t = []; self.rs_x = []   # the phase's own steps: end time on its own time axis, running count (period detection)
 
     def new_trial(self, gear):
-        self.trial = dict(gear=gear, dt=0.0, tok=0, E=0.0, n=0, rmin=None, rmax=None, rsum=0.0, t0=None)
+        self.trial = dict(gear=gear, dt=0.0, tok=0, E=0.0, n=0, rmin=None, rmax=None, rsum=0.0, t0=None, T=None, T_err=None, target=TRIAL_S, win="fixed", looked=False)
 
 
 def main(argv=None):
@@ -303,8 +347,9 @@ def main(argv=None):
         except Exception:
             memory = {}
     prev = memory.get(a.shape) if a.shape else None
+    # reuse only when the stored entry holds a cap (the first version logged "reuse" for entries without caps and then searched)
     reuse = bool(prev and prev.get("gen_window_s") is not None and prev["gen_window_s"] < SHORT_RUN_S
-                 and prev.get("max_ref_mhz") == REF)
+                 and prev.get("max_ref_mhz") == REF and (prev.get("decode_mhz") or prev.get("prefill_mhz")))
 
     def nearest_gear(m):
         return min(range(len(gears)), key=lambda i: abs(gears[i] - m))
@@ -361,8 +406,9 @@ def main(argv=None):
     summary = dict(controller="gs", method="GPOEO online local search (golden section), objective EDP per token",
                    source=dict(paper="Wang et al., Dynamic GPU Energy Optimization for Machine Learning Training Workloads, IEEE TPDS 2022",
                                doi="10.1109/TPDS.2021.3137867", code="github.com/ruixueqingyang/GPOEO@37d5a340ca30",
-                               reductions=["R1 start at 100 % (no XGBoost start)", "R2 best measured gear (no smoothing fit)"]),
-                   constants=dict(TICK=TICK, RATIO_THR=RATIO_THR, WAVE_GAP=WAVE_GAP, SETTLE_S=SETTLE_S, TRIAL_S=TRIAL_S, BATCH_TOL=BATCH_TOL,
+                               reductions=["R1 start at 100 % (no XGBoost start)"], smoothing="degree-3 fit of energy and time per token over the measured gears, argmin of E*T (PyEPOpt.py L1613-1674); fallbacks ours"),
+                   constants=dict(TICK=TICK, RATIO_THR=RATIO_THR, WAVE_GAP=WAVE_GAP, SETTLE_S=SETTLE_S, TRIAL_S=TRIAL_S, CROSS_TRIAL_TOL=CROSS_TRIAL_TOL,
+                                  PERIOD_MAX_S=PERIOD_MAX_S, PERIOD_HIST_S=PERIOD_HIST_S,
                                   FLOOR_PCT=FLOOR_PCT, DRIFT_WINDOW_S=DRIFT_WINDOW_S, DRIFT_THR=DRIFT_THR, FULL_RESTART=FULL_RESTART,
                                   SHORT_RUN_S=SHORT_RUN_S, CROSS_TRIAL_RESTART=CROSS_TRIAL_RESTART,
                                   PF_WAVE_MIN_S=PF_WAVE_MIN_S, PF_MIN_WAVES=PF_MIN_WAVES, restart_start="100 % (Q4)"),
@@ -393,27 +439,22 @@ def main(argv=None):
             g = tr["gear"]
             row = dict(t_rel=round(t_end - t0, 3), phase=C.name, search_id=C.search_info["id"] if C.search_info else None,
                        gear=g, mhz=mhz(g), pct=pct(g), dt_s=round(tr["dt"], 4), energy_j=round(tr["E"], 3), tokens=tr["tok"],
-                       steps=tr["n"], running_min=tr["rmin"], running_max=tr["rmax"],
+                       steps=tr["n"], running_min=tr["rmin"], running_max=tr["rmax"], window=tr["win"], period_s=tr["T"], period_err=tr["T_err"],
                        running_mean=round(tr["rsum"] / max(tr["n"], 1), 2), wall_s=round(t_end - tr["t0"], 3))
-            if tr["rmax"] is not None and tr["rmax"] - tr["rmin"] > BATCH_TOL * max(tr["rmax"], 1):
-                row.update(edp_per_tok=None, accepted=False, reason=f"running {tr['rmin']}..{tr['rmax']} varies > {BATCH_TOL:.0%}")
-                C.trials.append(row)
-                dlog(C.name, "trial_reject", g, row["reason"])
-                return
             score = (tr["E"] / tr["tok"]) * (tr["dt"] / tr["tok"])
-            row.update(j_per_tok=tr["E"] / tr["tok"], s_per_tok=tr["dt"] / tr["tok"], edp_per_tok=score, accepted=True, reason="")
+            row.update(j_per_tok=tr["E"] / tr["tok"], s_per_tok=tr["dt"] / tr["tok"], edp_per_tok=score, accepted=True, reason="")   # G4 (discard on min/max inside the trial) removed, Deniz t426
             C.trials.append(row)
             if g == TOP:
                 C.reward_default = score
-            dlog(C.name, "trial", g, f"EDP/token {score:.6g} (J/tok {row['j_per_tok']:.5g}, s/tok {row['s_per_tok']:.5g}, {tr['tok']} tok, run {row['running_mean']})")
+            dlog(C.name, "trial", g, f"EDP/token {score:.6g} (J/tok {row['j_per_tok']:.5g}, s/tok {row['s_per_tok']:.5g}, {tr['tok']} tok, run {row['running_mean']} [{tr['rmin']}..{tr['rmax']}], window {tr['dt']:.2f} s {tr['win']})")
             ref = getattr(C, "search_run_ref", None)
             if ref is None:
                 C.search_run_ref = row["running_mean"]
-            elif CROSS_TRIAL_RESTART and abs(row["running_mean"] - ref) > BATCH_TOL * max(ref, 1):
+            elif CROSS_TRIAL_RESTART and abs(row["running_mean"] - ref) > CROSS_TRIAL_TOL * max(ref, 1):
                 C.search_info.update(aborted=True, t_end=round(t_end - t0, 3))
                 start_search(C, "full_restart", TOP, t_end, f"running {ref} -> {row['running_mean']} during the search (Q7)")
                 return
-            C.search.report(g, score)
+            C.search.report(g, score, row["j_per_tok"], row["s_per_tok"])
             if C.search.done:
                 finish_search(C, t_end)
 
@@ -466,6 +507,10 @@ def main(argv=None):
                     continue
                 C = Fp if is_pf else Dc
                 C.ph_time += dt
+                C.rs_t.append(C.ph_time); C.rs_x.append(nr)
+                if C.rs_t[-1] - C.rs_t[0] > 2 * PERIOD_HIST_S:        # keep the last PERIOD_HIST_S .. 2x that of the phase's own steps
+                    k = bisect.bisect_left(C.rs_t, C.rs_t[-1] - PERIOD_HIST_S)
+                    del C.rs_t[:k]; del C.rs_x[:k]
                 if C.mode == "idle":
                     if C.is_pf:
                         C.mode = "follow"
@@ -495,7 +540,16 @@ def main(argv=None):
                     acc["rmax"] = nr if acc["rmax"] is None else max(acc["rmax"], nr)
                     if acc["t0"] is None:
                         acc["t0"] = t
-                    if acc["dt"] >= TRIAL_S and acc["tok"] > 0:
+                    if acc["dt"] >= TRIAL_S and not acc["looked"]:
+                        # G3 (ours): at TRIAL_S look for the load period of the phase's running count; the window then ends after
+                        # the next whole number of periods (>= TRIAL_S). No period (< PERIOD_MAX_S) found: fixed TRIAL_S.
+                        acc["looked"] = True
+                        k0 = bisect.bisect_left(C.rs_t, C.rs_t[-1] - PERIOD_HIST_S)
+                        T, terr = detect_period(C.rs_t[k0:], C.rs_x[k0:])
+                        if T is not None:
+                            acc["T"] = round(T, 3); acc["T_err"] = round(terr, 4)
+                            acc["target"] = math.ceil(TRIAL_S / T - 1e-9) * T; acc["win"] = "periods"
+                    if acc["dt"] >= acc["target"] and acc["tok"] > 0:
                         close_trial(C, t + dt)
                 elif acc["dt"] >= DRIFT_WINDOW_S and acc["tok"] > 0:
                     monitor(C, t + dt)

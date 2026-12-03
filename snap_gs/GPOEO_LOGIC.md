@@ -67,7 +67,7 @@ while GearHigh - GearLow >= 7 and TryCount <= 5:                   # L1543
 - Rounding uses `np.round` (round half to even).
 
 **Selection (L1613-1674)**
-- Degree-3 `np.polyfit` of the measured E(g) and T(g) (and IPS/instructions in the aperiodic case; L1622-1649), then `SelectOptGear` on the smoothed curve over the range of measured gears (L1674). We drop the fit (reduction R2): our result is the argmin of the measured points.
+- Degree-3 `np.polyfit` of the measured E(g) and T(g) (and IPS/instructions in the aperiodic case; L1622-1649), then `SelectOptGear` on the smoothed curve over the range of measured gears (L1674). Reinstated in flydvfs_gs (Deniz t426, replacing the earlier reduction R2): `golden.smooth_select` fits degree-3 polynomials to energy per token and time per token over the gear index of the measured gears, forms EDP = E_smooth × T_smooth on every integer gear from the lowest to the highest measured gear (GPOEO: from max(16, lowest), 16 being its own floor gear) and takes the argmin (first = lowest). Ours, not in GPOEO: fewer than 4 measured gears, a failed fit or a non-finite / non-positive smoothed value → the best measured gear. Checked against a literal transcription on 2000 random sets (tests/test_gs_changes.py).
 - The chosen gear is then set (sleep 4 s).
 
 ## 4. Restart rule (`MeasureUntilUnstable`, PyEPOpt.py L514-720)
@@ -86,7 +86,7 @@ while GearHigh - GearLow >= 7 and TryCount <= 5:                   # L1543
 | GPOEO | flydvfs_gs | status |
 |---|---|---|
 | XGBoost-predicted start gear | start = 100 % gear | agreed reduction R1 |
-| cubic smoothing + argmin | argmin of the measured gears (ties → lowest gear) | agreed reduction R2 |
+| cubic smoothing + argmin (E and T of one period) | same fit on energy per token and time per token; argmin of E·T over integer gears between the lowest and highest measured gear | as GPOEO (Deniz t426); fallbacks to the best measured gear are ours |
 | gears = every supported SM clock | every NVML supported clock (at max memory clock) in [60 %, 100 %] of max; apl21: 301 card gears, 130 in range, 7.5 MHz steps | as GPOEO (Q3 approved) |
 | NumGears for the radius = all card gears | `int(0.10 × n_card_gears)`; apl21 30 gears = 225 MHz = 9.3 % of max | as GPOEO |
 | 0.15 radius when the memory clock is low | never used (the memory clock is never changed) | as GPOEO |
@@ -96,11 +96,14 @@ while GearHigh - GearLow >= 7 and TryCount <= 5:                   # L1543
 | 0.75 rule with RewardDefault = 1.0 | inactive | Deniz Q1: OFF |
 | min = max lock | our plumbing locks [0, cap]; 100 % = unlocked | Q5 approved |
 | 4 s sleep after a switch | 0.3 s settle | our guardrail G2 (Q2: stays 0.3 s; clock-follow latency logged) |
-| one period / fixed window | about 5 s of the phase's own steps | our guardrail G3 |
+| last 2 detected periods of the power/instruction trace, or a fixed 4 s (L791-843) | whole detected periods of the phase's running count, at least 5 s (ceil(5 s / T) × T); fixed 5 s when no period < 15 s is found | G3: the period detection is GPOEO's idea, the running count as its source and the 5 s floor are ours (Deniz t426) |
 | E·T per period | EDP per token = (J/token)·(s/token) | our guardrail G3 |
-| TestSMUtil failure → retry | trial discarded when running varies > 15 % → same gear measured again; it does not count as a try | our guardrail G4 |
+| TestSMUtil failure → retry | removed: no trial is discarded for load changes inside it (GPOEO has none); min/max running count is only logged | G4 removed (Deniz t426) |
 | power fluctuation > 0.3 → restart (local < 0.5, full ≥ 0.5) | same rule on 5 s windows of power at cap, tokens/s and running count; every restart starts at 100 % (GPOEO's local/full kind is logged) | our guardrail G5 (Q4, Q6 approved) |
 | — | per-phase search, short-run memory, capping from the first hook step | our guardrails G1, G6, G7 |
-| — | search restarted at 100 % when an accepted trial's running count differs > 15 % from the search's first trial | ours, Deniz Q7: ON |
+| — | search restarted at 100 % when an accepted trial's mean running count differs > 50 % from the search's first trial | ours, Deniz Q7: ON; threshold 15 % → 50 % on t426 |
 | — | prefill follows the decode cap; it gets its own search only when the median prefill wave (>= 3 waves) lasts > 1 s | ours, Deniz Q9 |
 | — | MAX_LOOPS = 200 loop iterations without a new gear → stop (never reached) | ours, safety only |
+
+## 6. Change log
+- 2026-12-03 (Deniz t426, applied t431): G4 removed; Q7 threshold 50 %; trial window = whole detected periods of the running count, ≥ 5 s; GPOEO's cubic smoothing reinstated (R2 dropped). Fixed: `reuse=True` was logged (and stored in the summary) for a stored entry that held no caps, after which the run searched anyway; reuse now needs a stored cap.
