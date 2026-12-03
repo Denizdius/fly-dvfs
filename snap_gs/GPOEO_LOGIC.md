@@ -92,18 +92,21 @@ while GearHigh - GearLow >= 7 and TryCount <= 5:                   # L1543
 | 0.15 radius when the memory clock is low | never used (the memory clock is never changed) | as GPOEO |
 | tmpGearBegin 450 MHz | floor gear = lowest clock ≥ 60 % of max | agreed range |
 | BetterFactor 0.85, IsBetter strict, golden ratio, `>= 7`, `TryCount <= 5`, rounding | identical; checked against a literal transcription (tests/gpoeo_reference.py) on 5000 random cases | as GPOEO |
-| upward walk skipped for EDP | skipped | as GPOEO inside a search; every restart starts at 100 % (Q4 approved) |
+| upward walk skipped for EDP | skipped | as GPOEO inside a search; a local restart starts at the held cap, a full restart at 100 % (Deniz t438u/t440u, replaces Q4) |
 | 0.75 rule with RewardDefault = 1.0 | inactive | Deniz Q1: OFF |
 | min = max lock | our plumbing locks [0, cap]; 100 % = unlocked | Q5 approved |
 | 4 s sleep after a switch | 0.3 s settle | our guardrail G2 (Q2: stays 0.3 s; clock-follow latency logged) |
 | last 2 detected periods of the power/instruction trace, or a fixed 4 s (L791-843) | whole detected periods of the phase's running count, at least 5 s (ceil(5 s / T) × T); fixed 5 s when no period < 15 s is found | G3: the period detection is GPOEO's idea, the running count as its source and the 5 s floor are ours (Deniz t426) |
 | E·T per period | EDP per token = (J/token)·(s/token) | our guardrail G3 |
 | TestSMUtil failure → retry | removed: no trial is discarded for load changes inside it (GPOEO has none); min/max running count is only logged | G4 removed (Deniz t426) |
-| power fluctuation > 0.3 → restart (local < 0.5, full ≥ 0.5) | same rule on 5 s windows of power at cap, tokens/s and running count; every restart starts at 100 % (GPOEO's local/full kind is logged) | our guardrail G5 (Q4, Q6 approved) |
+| power fluctuation > 0.3 → restart (local < 0.5, full ≥ 0.5) | same rule on 5 s windows of **power only** at the cap; local restart (< 0.5) starts its search at the held cap (L700-701); full restart (≥ 0.5) starts at 100 % (GPOEO re-predicts, L706-711; no XGBoost here = R1). The running-count and tokens/s legs are removed (they are still logged) | G5, power only (Deniz t438u/t440u) |
 | — | per-phase search, short-run memory, capping from the first hook step | our guardrails G1, G6, G7 |
-| — | search restarted at 100 % when an accepted trial's mean running count differs > 50 % from the search's first trial | ours, Deniz Q7: ON; threshold 15 % → 50 % on t426 |
+| — | (disabled) search restarted when an accepted trial's mean running count differs > 50 % from the search's first trial | ours, Q7: OFF (Deniz t438u/t440u, part of "power only") |
 | — | prefill follows the decode cap; it gets its own search only when the median prefill wave (>= 3 waves) lasts > 1 s | ours, Deniz Q9 |
 | — | MAX_LOOPS = 200 loop iterations without a new gear → stop (never reached) | ours, safety only |
+| — | summary: a restart still searching at workload end → reported cap = result of the last finished search, `restart_unfinished = true` | ours, reporting only (Deniz t438u, fix 1) |
+| period detection, ±10 % refinement | the refined period is clamped to [0.5 s, 15 s] | ours, fix 6 (Deniz t440u) |
 
 ## 6. Change log
 - 2026-12-03 (Deniz t426, applied t431): G4 removed; Q7 threshold 50 %; trial window = whole detected periods of the running count, ≥ 5 s; GPOEO's cubic smoothing reinstated (R2 dropped). Fixed: `reuse=True` was logged (and stored in the summary) for a stored entry that held no caps, after which the run searched anyway; reuse now needs a stored cap.
+- 2026-12-04 (Deniz t438u/t440u): drift monitor on power only (running-count and tokens/s legs removed); Q7 disabled; local restart starts at the held cap and keeps it applied while it searches, full restart at 100 %; summary reports the last finished search when a restart is unfinished ("restart unfinished"); period refinement clamped to [0.5 s, 15 s].

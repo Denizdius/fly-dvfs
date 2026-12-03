@@ -1,5 +1,5 @@
 """Offline tests for Deniz's t426 changes to gs (no GPU): final smoothing vs the literal GPOEO transcription, period detection,
-no in-trial discard, Q7 at 50 %, reuse flag. Run: python3 tests/test_gs_changes.py   (the mock runs take ~3 x 100 s)"""
+no in-trial discard, reuse flag; Q7 disabled and power-only drift monitor (Deniz t438u/t440u) are tested in test_gs_fixes.py. Run: python3 tests/test_gs_changes.py   (the mock runs take ~3 x 100 s)"""
 import csv, json, math, os, random, subprocess, sys, tempfile
 from pathlib import Path
 import numpy as np
@@ -99,11 +99,10 @@ if "--nomock" not in sys.argv:
           all(r["dt_s"] >= 5.0 and abs(r["dt_s"] / r["period_s"] - round(r["dt_s"] / r["period_s"])) < 0.15 for r in per) and all(r["dt_s"] >= 5.0 for r in tr))
     ev = [e for s_ in d["phases"]["decode"]["searches"] for e in s_.get("events", []) if e[0] in ("smooth", "smooth_fallback")]
     print("     smoothing events:", ev)
-    # Q7: 64 -> 48 (25 % change) must not restart; 64 -> 24 (62 %) must
+    # Q7 is disabled (Deniz t438u/t440u, "power only"): a batch change mid-search must not restart the search
     o = run("j25", [100, 12, 0.75]); d, tr = trials(o)
     check(f"batch -25 % mid-search: restarts {d['phases']['decode']['n_searches'] - 1} (want 0)", d["phases"]["decode"]["n_searches"] == 1)
     o = run("j62", [100, 12, 0.38]); d, tr = trials(o)
-    check(f"batch -62 % mid-search: restarts {d['phases']['decode']['n_searches'] - 1} (want >= 1, from 100 %)",
-          d["phases"]["decode"]["n_searches"] >= 2 and all(s_["start_pct"] == 100.0 for s_ in d["phases"]["decode"]["searches"]))
+    check(f"batch -62 % mid-search, Q7 disabled: restarts {d['phases']['decode']['n_searches'] - 1} (want 0)", d["phases"]["decode"]["n_searches"] == 1)
 print("FAILED" if bad else "ALL PASS", bad)
 sys.exit(1 if bad else 0)

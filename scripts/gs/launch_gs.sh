@@ -9,7 +9,7 @@ case "$SERVER" in
   *) echo "bad server (des02 | apl21)"; exit 2 ;;
 esac
 [ "$(hostname -s)" = "$SERVER" ] || { echo "run this on $SERVER (this is $(hostname -s))"; exit 2; }
-NAME=${NAME}_v2; [ "$MODE" != full ] && NAME=${NAME}_${MODE}
+NAME=${NAME}_${GS_LOG_VERSION:-v2}; [ "$MODE" != full ] && NAME=${NAME}_${MODE}
 if [ -n "$(nvidia-smi $GSEL --query-compute-apps=pid --format=csv,noheader)" ]; then
   echo "GPU busy, not launching:"; nvidia-smi $GSEL --query-compute-apps=pid,process_name,used_memory --format=csv; exit 3
 fi
@@ -17,6 +17,6 @@ if [ -n "$(docker ps -q)" ]; then echo "containers running, not launching:"; doc
 docker image inspect "$IMG" >/dev/null 2>&1 || { echo "image $IMG missing (not building one)"; exit 4; }
 docker rm "$NAME" >/dev/null 2>&1
 docker run -d --name "$NAME" --gpus all --privileged --ipc=host -e HOST_UID=$(id -u):$(id -g) "${XENV[@]}" \
-  -v my_volume:/data -v $HOME/fly-dvfs-grokbot:/code "$IMG" \
+  -e GS_LOG_VERSION=${GS_LOG_VERSION:-v2} -v my_volume:/data -v $HOME/fly-dvfs-grokbot:/code "$IMG" \
   bash -lc "bash /code/scripts/gs/campaign_gs.sh $SERVER $MODE \"$MODELS\"; $TAILCMD"
 echo "launched $NAME on $SERVER ($IMG, $MODE) $(date -Is)"

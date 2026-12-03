@@ -23,12 +23,14 @@ Our guardrails (labelled ours, Deniz t420u):
   ceil(5 s / T) x T of own time. No period < 15 s found: fixed 5 s. score = EDP per token = (J/token) x (s/token); decode tokens =
   all scheduled tokens of decode steps, prefill tokens = prefill tokens (h5/h7 units). NVML energy counter (100 ms, interpolated).
 - G4 (REMOVED, Deniz t426): no trial is discarded for load changes inside it; the min/max running count of a trial is only logged.
-- G5 re-search only on drift: while a phase holds its cap, 5 s windows of its own steps give power at the cap,
-  tokens/s and the running count; GPOEO's min/max fluctuation (max - min)/mean (PyEPOpt.py L645-693) above
-  DRIFT_THR for any of the three starts a new search. GPOEO's local/full kind (L700-711, split at 0.5) is logged,
-  but every restart starts at the 100 % gear (Deniz Q4). Thresholds approved (Q6).
-- Q7 (Deniz: ON, threshold 15 % -> 50 % on t426): an accepted trial whose mean running count differs > 50 % from the search's
-  first accepted trial restarts the search at 100 %.
+- G5 re-search only on POWER drift (Deniz t438u/t440u): while a phase holds its cap, 5 s windows of its own steps give power at
+  the cap; GPOEO's min/max fluctuation (max - min)/mean (PyEPOpt.py L645-693) of power above DRIFT_THR starts a new search:
+  fluctuation < 0.5 -> local restart, >= 0.5 -> full restart (GPOEO L700-711). tokens/s and running count are logged, not used.
+  Local restart starts its search at the held cap (GPOEO L700-701: PredictedOptGear = SearchedOptGear), so the cap stays applied
+  while the restart searches. Full restart: GPOEO redoes its XGBoost prediction; there is none here (R1), so it starts at 100 %.
+- Q7 (cross-trial running-count rule) is DISABLED (Deniz t438u/t440u, part of "power only"): no restart on running-count changes.
+- Summary (fix 1, Deniz t438u): if a restart is still searching when the workload ends, the reported cap of the phase is the result
+  of its last finished search, and restart_unfinished = true ("restart unfinished").
 - G6 very short runs: with --memory, a shape whose previous run had a generation window < SHORT_RUN_S holds the caps
   stored for it (no search). Every run stores its best measured caps for the next run of the shape.
 - G7 capping starts at the first hook step; model load and warm-up stay at 100 % (unlocked).
@@ -47,21 +49,19 @@ RATIO_THR = 0.1         # G1 prefill step: prefill share of scheduled tokens > 0
 WAVE_GAP = 0.3          # G1 prefill wave ends 0.3 s after the last prefill step (h5 / PO rule)
 SETTLE_S = 0.3          # G2 not measured for 0.3 s after each clock change
 TRIAL_S = 5.0           # G3 measured seconds per trial
-CROSS_TRIAL_TOL = 0.50  # Q7 (Deniz t426, was 15 %): restart when a trial's mean running count differs by more than 50 % from the search's first trial
 PERIOD_MAX_S = 15.0     # G3 (ours): longest load period looked for in the running count (GPOEO Algorithm 1 style); none found -> fixed TRIAL_S
 PERIOD_MIN_S = 0.5      # G3 (ours): shortest period candidate
 PERIOD_HIST_S = 90.0    # G3 (ours): seconds of the phase's own steps kept for the period detection
 PERIOD_FS = 10.0        # G3 (ours): the running count is resampled at 10 Hz on the phase's own time axis
 FLOOR_PCT = 60.0        # agreed search range 60..100 % of max
 DRIFT_WINDOW_S = 5.0    # G5 monitoring window (s of the phase's own steps)
-DRIFT_THR = 0.30        # G5 (Q6 approved): GPOEO PowerError for a non-periodic state (PyEPOpt.py L520); same value for tokens/s and batch
-FULL_RESTART = 0.5      # G5 GPOEO ReFullMeasureThreshold (PyEPOpt.py L522): fluctuation >= 0.5 -> full restart from 100 %
+DRIFT_THR = 0.30        # G5: GPOEO PowerError for a non-periodic state (PyEPOpt.py L520); power fluctuation above it -> restart.
+                        # Deniz t438u/t440u: the drift monitor watches POWER ONLY, as GPOEO (PyEPOpt.py L693); the running-count and tokens/s legs are removed.
+FULL_RESTART = 0.5      # G5 GPOEO ReFullMeasureThreshold (PyEPOpt.py L522): power fluctuation >= 0.5 -> full restart, below it (but > DRIFT_THR) -> local restart
 SHORT_RUN_S = 60.0      # G6 (Q8 approved): a shape is "very short" when its previous generation window was < 60 s
 FOLLOW_MAX_S = 3.0      # switch-follow latency is logged up to 3 s (log only, no control use)
 PF_WAVE_MIN_S = 1.0     # Deniz Q9: prefill gets its own search only when the median prefill wave lasts > 1 s
 PF_MIN_WAVES = 3        # Q9 detail (ours): the median is taken over >= 3 completed waves
-CROSS_TRIAL_RESTART = True    # Deniz Q7: ON. Restart the search from 100 % when an accepted trial's
-                              # mean running count differs by > CROSS_TRIAL_TOL from the search's first accepted trial
 FMT = struct.Struct("<dQIIIQII")
 HOOK_DIR = str(Path(__file__).resolve().parent / "hook")
 
@@ -97,7 +97,8 @@ def detect_period(t_axis, x):
     if err(best) >= 9.0:
         return None, None
     T = min(np.arange(best * 0.9, best * 1.1 + 1e-9, 0.1), key=err)
-    return float(T), err(T)
+    T = min(max(float(T), PERIOD_MIN_S), PERIOD_MAX_S)   # the +-10 % refinement stays inside [PERIOD_MIN_S, PERIOD_MAX_S] (Deniz t440u, fix 6)
+    return T, err(T)
 
 
 class Hook:
@@ -360,7 +361,6 @@ def main(argv=None):
         dflt = None    # Deniz Q1: GPOEO's 0.75 rule (PyEPOpt.py L1489) is inactive (see golden.LOW_STOP)
         C.search = Search(start=start, floor=0, radius=RADIUS, reward_default=dflt)
         C.mode = "search"; C.trial = None; C.mon = None; C.dq = {}
-        C.search_run_ref = None
         C.search_info = dict(id=len(C.searches) + 1, kind=kind, why=why, start_gear=start, start_mhz=mhz(start), start_pct=pct(start),
                              radius_gears=RADIUS, t_start=round(now - t0, 3), reward_default_given=dflt)
         C.searches.append(C.search_info)
@@ -407,11 +407,12 @@ def main(argv=None):
                    source=dict(paper="Wang et al., Dynamic GPU Energy Optimization for Machine Learning Training Workloads, IEEE TPDS 2022",
                                doi="10.1109/TPDS.2021.3137867", code="github.com/ruixueqingyang/GPOEO@37d5a340ca30",
                                reductions=["R1 start at 100 % (no XGBoost start)"], smoothing="degree-3 fit of energy and time per token over the measured gears, argmin of E*T (PyEPOpt.py L1613-1674); fallbacks ours"),
-                   constants=dict(TICK=TICK, RATIO_THR=RATIO_THR, WAVE_GAP=WAVE_GAP, SETTLE_S=SETTLE_S, TRIAL_S=TRIAL_S, CROSS_TRIAL_TOL=CROSS_TRIAL_TOL,
-                                  PERIOD_MAX_S=PERIOD_MAX_S, PERIOD_HIST_S=PERIOD_HIST_S,
+                   constants=dict(TICK=TICK, RATIO_THR=RATIO_THR, WAVE_GAP=WAVE_GAP, SETTLE_S=SETTLE_S, TRIAL_S=TRIAL_S,
+                                  PERIOD_MIN_S=PERIOD_MIN_S, PERIOD_MAX_S=PERIOD_MAX_S, PERIOD_HIST_S=PERIOD_HIST_S,
                                   FLOOR_PCT=FLOOR_PCT, DRIFT_WINDOW_S=DRIFT_WINDOW_S, DRIFT_THR=DRIFT_THR, FULL_RESTART=FULL_RESTART,
-                                  SHORT_RUN_S=SHORT_RUN_S, CROSS_TRIAL_RESTART=CROSS_TRIAL_RESTART,
-                                  PF_WAVE_MIN_S=PF_WAVE_MIN_S, PF_MIN_WAVES=PF_MIN_WAVES, restart_start="100 % (Q4)"),
+                                  SHORT_RUN_S=SHORT_RUN_S, drift_monitor="power only (GPOEO L693); running-count and tokens/s legs and Q7 disabled (Deniz t438u/t440u)",
+                                  PF_WAVE_MIN_S=PF_WAVE_MIN_S, PF_MIN_WAVES=PF_MIN_WAVES,
+                                  restart_start="local: held cap (GPOEO L700-701); full: 100 % (GPOEO re-predicts, no XGBoost here = R1)"),
                    gpu=N.nvmlDeviceGetName(gpu.h), sm_max_nvml=gpu.sm_max, max_ref_mhz=REF, n_card_gears=n_card,
                    radius_gears=RADIUS, gears_mhz=gears, gears_pct=[pct(i) for i in range(len(gears))],
                    power_limit_w=N.nvmlDeviceGetEnforcedPowerLimit(gpu.h) / 1000, command=cmd, shape=a.shape,
@@ -447,13 +448,6 @@ def main(argv=None):
             if g == TOP:
                 C.reward_default = score
             dlog(C.name, "trial", g, f"EDP/token {score:.6g} (J/tok {row['j_per_tok']:.5g}, s/tok {row['s_per_tok']:.5g}, {tr['tok']} tok, run {row['running_mean']} [{tr['rmin']}..{tr['rmax']}], window {tr['dt']:.2f} s {tr['win']})")
-            ref = getattr(C, "search_run_ref", None)
-            if ref is None:
-                C.search_run_ref = row["running_mean"]
-            elif CROSS_TRIAL_RESTART and abs(row["running_mean"] - ref) > CROSS_TRIAL_TOL * max(ref, 1):
-                C.search_info.update(aborted=True, t_end=round(t_end - t0, 3))
-                start_search(C, "full_restart", TOP, t_end, f"running {ref} -> {row['running_mean']} during the search (Q7)")
-                return
             C.search.report(g, score, row["j_per_tok"], row["s_per_tok"])
             if C.search.done:
                 finish_search(C, t_end)
@@ -469,10 +463,13 @@ def main(argv=None):
                 fl[k] = abs(hi - lo) / mean if mean > 0 else 0.0
             C.monitor.append(dict(t_rel=round(t_end - t0, 3), gear=C.held, **{k: round(v, 4) for k, v in vals.items()},
                                   **{"fluct_" + k: round(v, 4) for k, v in fl.items()}))
-            worst = max(fl, key=fl.get)
-            if fl[worst] > DRIFT_THR:
-                gpoeo_kind = "local" if fl[worst] < FULL_RESTART else "full"
-                start_search(C, "restart", TOP, t_end, f"{worst} fluctuation {fl[worst]:.3f} > {DRIFT_THR} (GPOEO kind: {gpoeo_kind}; Q4: start at 100 %)")
+            # Deniz t438u/t440u: power only, as GPOEO (PyEPOpt.py L693). tokens/s and running count are logged above, not used.
+            if fl["power_w"] > DRIFT_THR:
+                if fl["power_w"] < FULL_RESTART:          # GPOEO L700-701: local restart, pred = last searched (held) gear
+                    start = C.held if C.held is not None else TOP
+                    start_search(C, "local_restart", start, t_end, f"power fluctuation {fl['power_w']:.3f} > {DRIFT_THR} (GPOEO kind: local; start at the held cap {pct(start)} %)")
+                else:                                     # GPOEO L706-711: full restart, prediction redone; no XGBoost here -> 100 % (R1)
+                    start_search(C, "full_restart", TOP, t_end, f"power fluctuation {fl['power_w']:.3f} >= {FULL_RESTART} (GPOEO kind: full; start at 100 %)")
 
         while proc.poll() is None and not stop["sig"]:
             time.sleep(TICK)
@@ -590,10 +587,17 @@ def main(argv=None):
             if C.mode == "search" and C.search is not None and C.search.R:
                 best_meas = min(sorted(C.search.R), key=C.search.R.get)
             final = C.held if C.mode in ("hold", "reuse") else best_meas
+            # fix 1 (Deniz t438u): a restart that is still searching when the workload ends does not erase the last finished search.
+            # C.held keeps the result of the last finished search of this phase (restart searches never clear it).
+            restart_unfinished = C.mode == "search" and C.held is not None
+            if restart_unfinished:
+                final = C.held
             phases[C.name] = dict(state=C.mode, held_gear=C.held, held_mhz=mhz(C.held) if C.held is not None else None,
                                   held_pct=pct(C.held) if C.held is not None else None,
                                   best_measured_gear=final, best_measured_mhz=mhz(final) if final is not None else None,
                                   best_measured_pct=pct(final) if final is not None else None,
+                                  restart_unfinished=restart_unfinished,
+                                  final_note=("restart unfinished: reported cap = result of the last finished search" if restart_unfinished else ""),
                                   phase_time_s=round(C.ph_time, 2), n_trials=len(C.trials),
                                   n_trials_rejected=sum(1 for r in C.trials if not r["accepted"]),
                                   n_searches=len(C.searches), searches=C.searches, trials=C.trials, monitor=C.monitor)

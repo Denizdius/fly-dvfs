@@ -43,7 +43,7 @@ Agreed reductions (Deniz t420u):
       value, or a failed fit -> the best measured gear (argmin of the measured rewards).
 
 Decided by Deniz (DECISIONS.md, t420u answers): the 0.75 rule is OFF (Q1); gears = NVML supported clocks (Q3);
-MAX_LOOPS is ours, safety only (Q11). Restarts always start at the 100 % gear (Q4, decided in the controller).
+MAX_LOOPS is ours, safety only (Q11). Restart start (Deniz t438u/t440u, replaces Q4): local restart at the held cap (GPOEO L700-701), full restart at the 100 % gear (GPOEO re-predicts; no XGBoost here, R1).
 """
 from __future__ import annotations
 import math

@@ -20,7 +20,10 @@ def nvmlDeviceGetName(h): return "MockGPU 4070Ti-like"
 def nvmlDeviceGetMaxClockInfo(h, k): return 3150 if k == NVML_CLOCK_SM else 10501
 def nvmlDeviceGetSupportedGraphicsClocks(h, m): return list(range(210, 3151, 15))
 def nvmlDeviceGetClockInfo(h, k): return _f() if k == NVML_CLOCK_SM else 10501
-def _p(): return (40 + 150 * (_f() / 2865) ** 3) if _busy() else 20
+def _scale():
+    try: return float(json.load(open(ST)).get("power_scale", 1.0))
+    except Exception: return 1.0
+def _p(): return ((40 + 150 * (_f() / 2865) ** 3) if _busy() else 20) * _scale()
 def nvmlDeviceGetPowerUsage(h):
     now = time.monotonic(); _E[0] += _p() * (now - _t[0]); _t[0] = now; return int(_p() * 1000)
 def nvmlDeviceGetTotalEnergyConsumption(h):

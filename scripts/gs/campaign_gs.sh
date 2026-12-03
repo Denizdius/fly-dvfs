@@ -13,8 +13,8 @@
 set -u
 SERVER="$1"; MODE="${2:-full}"; MODELS="${3:-2B}"; SRC=/data/fly-dvfs
 case "$SERVER" in
-  des02) ROOT=/code/gs_logs_des02_v2; MAXMHZ=3150; GI="" ;;
-  apl21) ROOT=/code/gs_logs_apl21_v2; MAXMHZ=2430; GI="-i 0" ;;   # apl21 has 2 GPUs: only GPU 0 is ours
+  des02) ROOT=/code/gs_logs_des02_${GS_LOG_VERSION:-v2}; MAXMHZ=3150; GI="" ;;
+  apl21) ROOT=/code/gs_logs_apl21_${GS_LOG_VERSION:-v2}; MAXMHZ=2430; GI="-i 0" ;;   # apl21 has 2 GPUs: only GPU 0 is ours
   *) echo "bad server (des02 | apl21)"; exit 2 ;;
 esac
 [ "$MODE" = sanity ] && ROOT=$ROOT/sanity
