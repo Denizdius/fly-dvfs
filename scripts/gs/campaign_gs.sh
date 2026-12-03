@@ -1,7 +1,7 @@
 #!/bin/bash
 # gs campaign (Qwen3.5 2B / 4B / 9B, one rep per arm): GPOEO online golden-section search per phase (snap_gs/flydvfs_gs).
 # Runs INSIDE the server's usual image with -v my_volume:/data -v fork:/code (same as campaign_h7.sh, which this copies).
-# usage: campaign_gs.sh SERVER [first|full|sanity] [MODELS]   SERVER = apl21 | des02; MODELS = e.g. "2B 4B 9B" (default 2B; des02 only has 2B scripts)
+# usage: campaign_gs.sh SERVER [first|full|sanity] [MODELS]   SERVER = apl21 | apl10 | des02; MODELS = e.g. "2B 4B 9B" (default 2B; des02 only has 2B scripts)
 # 2026-12-03: logs go to gs_logs_<server>_v2/<model>/<arm>; the short-run memory key now includes the model.
 #   sanity: dummy alpaca b64 + alpaca b64 (the second run of the shape reuses the stored cap: G6)
 #   first : dummy alpaca b64, alpaca b64, alpaca b8, alpaca b16, longbench b8, longbench b16, longbench b256 o2000
@@ -15,7 +15,8 @@ SERVER="$1"; MODE="${2:-full}"; MODELS="${3:-2B}"; SRC=/data/fly-dvfs
 case "$SERVER" in
   des02) ROOT=/code/gs_logs_des02_${GS_LOG_VERSION:-v2}; MAXMHZ=3150; GI="" ;;
   apl21) ROOT=/code/gs_logs_apl21_${GS_LOG_VERSION:-v2}; MAXMHZ=2430; GI="-i 0" ;;   # apl21 has 2 GPUs: only GPU 0 is ours
-  *) echo "bad server (des02 | apl21)"; exit 2 ;;
+  apl10) ROOT=/code/gs_logs_apl10_${GS_LOG_VERSION:-v2}; MAXMHZ=1785; GI="-i 0" ;;   # apl10: 1 GPU, H100 NVL, max SM 1785 MHz
+  *) echo "bad server (des02 | apl21 | apl10)"; exit 2 ;;
 esac
 [ "$MODE" = sanity ] && ROOT=$ROOT/sanity
 mkdir -p "$ROOT"; STATUS="$ROOT/campaign_status.txt"
@@ -67,7 +68,7 @@ build_cmd() {  # ds b o out -> CMD array (uses $MODEL)
 run_one() {  # dataset batch out_tokens name
   local ds=$1 b=$2 o=$3 name=$4 rc=0 out="$ROOT/$MODEL/$4" shape="${MODEL}_${1}_b${2}_o${3}"
   mkdir -p "$out/bench"
-  if [ "$SERVER" = apl21 ]; then  # never run next to another user's job on GPU 0
+  if [ "$SERVER" = apl21 ] || [ "$SERVER" = apl10 ]; then  # never run next to another user's job on GPU 0
     while [ -n "$(nvidia-smi -i 0 --query-compute-apps=pid --format=csv,noheader)" ]; do echo "PAUSE GPU0 busy (other process) before $name $(date -Is)" | tee -a "$STATUS"; sleep 60; done
   fi
   build_cmd "$ds" "$b" "$o" "$out"
@@ -81,7 +82,7 @@ run_one() {  # dataset batch out_tokens name
   sleep 10   # rest: GPU idle between executions
 }
 for MODEL in $MODELS; do
-if [ "$SERVER" = apl21 ] && [ ! -d "$SRC/TokenPowerBench/Qwen3.5-$MODEL" ]; then echo "SKIP model $MODEL: no $SRC/TokenPowerBench/Qwen3.5-$MODEL" | tee -a "$STATUS"; continue; fi
+if { [ "$SERVER" = apl21 ] || [ "$SERVER" = apl10 ]; } && [ ! -d "$SRC/TokenPowerBench/Qwen3.5-$MODEL" ]; then echo "SKIP model $MODEL: no $SRC/TokenPowerBench/Qwen3.5-$MODEL" | tee -a "$STATUS"; continue; fi
 if [ "$MODE" = sanity ]; then
   run_one alpaca 64 500 dummy_alpaca_b64
   run_one alpaca 64 500 alpaca_b64
