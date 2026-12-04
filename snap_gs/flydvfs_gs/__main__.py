@@ -67,11 +67,17 @@ PF_MIN_WAVES = 3        # Q9 detail (ours): the median is taken over >= 3 comple
 #   f2  trial score = EDP per scheduler step (E/steps x t/steps), as h5 decode, instead of EDP per token
 #   f3  initial searches start at the gear nearest 0.90 x sustained clock (h5 prior), instead of the top gear (R1)
 #   f12 = f1 + f2
+#   f2n trial score = load-normalized EDP = (J/token) x (s/step) = (E/tokens) x (dt/steps) = EDP per token x tokens per step.
+#       Ours, metric change (Deniz approved adding it 2026-12-04). v3 walk (no f1) and 100 % start (no f3).
+#       Reason: in the v3 trial logs, within one search, per-step EDP grows with the batch, ~ batch^0.99 (apl21),
+#       batch^1.14 (des02), batch^1.14 (apl10), and per-token EDP ~ batch^-1 (fixed-effect fit of log score on
+#       log running_mean + cap). EDP/token x tokens/step cancels the batch dependence to first order.
+#       GPOEO cubic smoothing (golden.smooth_select) is fed e = J/token and t = s/step, so e x t = the trial score.
 #   selected by --variant or by the environment variable GS_VARIANT (CLI wins); "" / v3 = v3 behaviour unchanged
 START_PRIOR = 0.90          # fix 3: fraction of the sustained clock (h5 prior, h5 __main__.py P["prior"])
 SUSTAINED_MEASURE_S = 1.5   # fix 3: sustained clock measured for 1.5 s after the first hook step (h5 measure_s)
 SUSTAINED_UTIL = 60         # fix 3: busy samples = GPU util >= 60 % (h5)
-VARIANTS = ("v3", "f1", "f2", "f3", "f12")
+VARIANTS = ("v3", "f1", "f2", "f3", "f12", "f2n")
 FMT = struct.Struct("<dQIIIQII")
 HOOK_DIR = str(Path(__file__).resolve().parent / "hook")
 
@@ -324,6 +330,7 @@ def main(argv=None):
     FIX1 = variant in ("f1", "f12")
     FIX2 = variant in ("f2", "f12")
     FIX3 = variant == "f3"
+    FIX2N = variant == "f2n"     # load-normalized score (ours, Deniz approved 2026-12-04)
     cmd = a.command[1:] if a.command[:1] == ["--"] else list(a.command)   # only the leading separator (review #14)
     out = a.out
     out.mkdir(parents=True, exist_ok=True)
@@ -506,16 +513,19 @@ def main(argv=None):
                        running_mean=round(tr["rsum"] / max(tr["n"], 1), 2), wall_s=round(t_end - tr["t0"], 3))
             jpt = tr["E"] / tr["tok"]; spt = tr["dt"] / tr["tok"]
             row.update(j_per_tok=jpt, s_per_tok=spt, edp_per_tok=jpt * spt, accepted=True, reason="")   # G4 (discard on min/max inside the trial) removed, Deniz t426
-            if FIX2 and tr["n"] > 0:     # fix 2: EDP per scheduler step
+            if tr["n"] > 0:              # logged for every variant: per-step EDP and the load-normalized EDP (f2n score)
                 js = tr["E"] / tr["n"]; ss = tr["dt"] / tr["n"]
-                row.update(j_per_step=js, s_per_step=ss, edp_per_step=js * ss)
+                row.update(j_per_step=js, s_per_step=ss, edp_per_step=js * ss, edp_norm=jpt * ss)
+            if FIX2 and tr["n"] > 0:     # fix 2: EDP per scheduler step
                 score, e_fit, t_fit = js * ss, js, ss
+            elif FIX2N and tr["n"] > 0:  # f2n: (J/token) x (s/step); smoothing gets e = J/token, t = s/step
+                score, e_fit, t_fit = jpt * ss, jpt, ss
             else:
                 score, e_fit, t_fit = jpt * spt, jpt, spt
             C.trials.append(row)
             if g == TOP:
                 C.reward_default = score
-            unit = "step" if (FIX2 and tr["n"] > 0) else "token"
+            unit = ("step" if FIX2 else "token*tok/step" if FIX2N else "token") if tr["n"] > 0 else "token"
             dlog(C.name, "trial", g, f"EDP/{unit} {score:.6g} (J/tok {row['j_per_tok']:.5g}, s/tok {row['s_per_tok']:.5g}, {tr['tok']} tok, {tr['n']} steps, run {row['running_mean']} [{tr['rmin']}..{tr['rmax']}], window {tr['dt']:.2f} s {tr['win']})")
             C.search.report(g, score, e_fit, t_fit)
             if C.search.done:

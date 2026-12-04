@@ -1,4 +1,4 @@
-"""Offline tests for the switchable gs variants f1 / f2 / f3 / f12 (Deniz t450u). No GPU: golden.py logic + mock controller.
+"""Offline tests for the switchable gs variants f1 / f2 / f3 / f12 (Deniz t450u) and f2n (Deniz approved 2026-12-04). No GPU: golden.py logic + mock controller.
 Run: python3 snap_gs/tests/test_gs_variants.py"""
 import csv, json, math, os, random, subprocess, sys, tempfile
 from pathlib import Path
@@ -28,9 +28,9 @@ n = len(gears); NC = len(card); R = radius_for(NC)
 pct = lambda g: 100 * gears[g] / 3150
 check(f"des02 grid: {n} gears, radius {R} (first walk step {pct(n - 1 - R):.2f} %, two radii down {pct(n - 1 - 2 * R):.2f} %)", R == 19)
 
-# 1) variants off (extra_probe=0) == GPOEO transcription, 3000 random cases
+# 1) variants off (extra_probe=0) == GPOEO transcription, 5000 random cases (v3 walk, also used by f2n)
 rng = random.Random(11); mism = 0
-for case in range(3000):
+for case in range(5000):
     nn = rng.randint(20, 320); nc = nn + rng.randint(0, 200)
     start = nn - 1 if case % 2 == 0 else rng.randint(1, nn - 1)
     kind = rng.choice(["convex", "noisy", "mono_up", "mono_down", "flat"])
@@ -48,7 +48,7 @@ for case in range(3000):
     o2, b2, _ = drive(fc, nn, start, nc, extra=0)
     if [int(x) for x in o1] != o2 or b1 != b2:
         mism += 1
-check(f"variants off: event-driven search == GPOEO transcription on 3000 random cases (mismatches {mism})", mism == 0)
+check(f"variants off: event-driven search == GPOEO transcription on 5000 random cases (mismatches {mism})", mism == 0)
 
 # 2) fix 1: des02-like cliff - the first walk step (~91 %) looks worse than 100 %, the gears below are much better
 def cliff(g):
@@ -87,7 +87,7 @@ def run(variant, dur=45):
     return json.load(open(o / "gs_summary.json")), list(csv.DictReader(open(o / "gs_decisions.csv")))
 
 res = {}
-for v in (None, "f1", "f2", "f3", "f12"):
+for v in (None, "f1", "f2", "f3", "f12", "f2n"):
     d, dec = run(v)
     res[v] = (d, dec)
     P = d["phases"]["decode"]
@@ -98,7 +98,7 @@ for v in (None, "f1", "f2", "f3", "f12"):
 
 d0 = res[None][0]
 check(f"no variant -> summary variant v3 ({d0.get('variant')})", d0.get("variant") == "v3")
-for v in ("f1", "f2", "f3", "f12"):
+for v in ("f1", "f2", "f3", "f12", "f2n"):
     check(f"GS_VARIANT={v} recorded in summary ({res[v][0].get('variant')})", res[v][0].get("variant") == v)
 # fix 3: start gear near 90 % of sustained (mock sustained = 2865 MHz -> 2578.5 MHz -> nearest supported)
 d3 = res["f3"][0]
@@ -120,7 +120,27 @@ if ok2:
     check(f"fix 2: search reward = trial EDP per step ({len(diffs)} checked, max rel diff {max(diffs) if diffs else None})", diffs and max(diffs) < 1e-6)
 else:
     check("fix 2: trials carry edp_per_step", False)
+def reward_vs(dv, field):
+    """max relative difference between the search reward of each measured gear and the trial field, over the first search"""
+    tr = dv["phases"]["decode"]["trials"]
+    if not tr or not all(field in t for t in tr):
+        return None, 0
+    s_id = tr[0]["search_id"]
+    meas = [s for s in dv["phases"]["decode"]["searches"] if s["id"] == s_id][0].get("measured", {})
+    d = [abs(meas[str(t["gear"])]["edp_per_tok"] / t[field] - 1) for t in tr if t["search_id"] == s_id and str(t["gear"]) in meas]
+    return (max(d) if d else None), len(d)
+# v3: every trial logs edp_per_tok, edp_per_step, edp_norm; the search is still fed EDP per token
 t0 = d0["phases"]["decode"]["trials"]
-check("fix 2 off: trials have no per-step score field", all("edp_per_step" not in t for t in t0))
+check("v3: trials log edp_per_tok, edp_per_step and edp_norm", len(t0) > 0 and all(all(k in t for k in ("edp_per_tok", "edp_per_step", "edp_norm")) for t in t0))
+m0, k0 = reward_vs(d0, "edp_per_tok")
+check(f"v3: search reward = trial EDP per token ({k0} checked, max rel diff {m0})", m0 is not None and m0 < 1e-6)
+check("v3: edp_norm = (J/tok) x (s/step) on every trial", all(abs(t["edp_norm"] / (t["j_per_tok"] * t["s_per_step"]) - 1) < 1e-9 for t in t0))
+# f2n: search reward = edp_norm, start at 100 %, no extra probe
+dn = res["f2n"][0]
+mn, kn = reward_vs(dn, "edp_norm")
+check(f"f2n: search reward = trial edp_norm ({kn} checked, max rel diff {mn})", mn is not None and mn < 1e-6)
+initn = [s for s in dn["phases"]["decode"]["searches"] if s["kind"] == "initial"]
+check(f"f2n: initial decode search starts at {initn[0]['start_pct'] if initn else None} % (want 100)", bool(initn) and initn[0]["start_pct"] == 100.0)
+check("f2n: no sustained-clock start (no f3)", dn.get("sustained_mhz") is None)
 print("FAILED" if bad else "ALL PASS", bad)
 sys.exit(1 if bad else 0)
