@@ -11,6 +11,10 @@
 # Short-run memory (G6): $ROOT/gs_memory.json, key = <dataset>_b<batch>_o<out>; a dummy run seeds its shape.
 # Workload args, resets, 10 s rest and the GPU-0-busy pause are identical to campaign_h7.sh.
 set -u
+# MIDRUN_EDIT_GUARD: bash reads a script incrementally by byte offset, so editing the file while it runs
+# can make it re-execute or fail (apl21/des02 gs v3, commit 2048411). The whole body is one brace group that
+# bash must parse completely before running it, and the group ends with exit. Launchers also run a per-run copy.
+{
 SERVER="$1"; MODE="${2:-full}"; MODELS="${3:-2B}"; SRC=/data/fly-dvfs
 case "$SERVER" in
   des02) ROOT=/code/gs_logs_des02_${GS_LOG_VERSION:-v2}; MAXMHZ=3150; GI="" ;;
@@ -103,3 +107,5 @@ else
 fi
 done
 echo "gs campaign $SERVER $MODE end $(date -Is)" | tee -a "$STATUS"
+exit
+}   # end MIDRUN_EDIT_GUARD

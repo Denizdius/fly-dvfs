@@ -20,6 +20,10 @@
 # then dummy longbench b64 are run first for each cap/dataset (warm-up;
 # discarded). Results go to /code/static_${SERVER}_v2/sustrel_<pct>/2B/.
 set -u
+# MIDRUN_EDIT_GUARD: bash reads a script incrementally by byte offset, so editing the file while it runs
+# can make it re-execute or fail (apl21/des02 gs v3, commit 2048411). The whole body is one brace group that
+# bash must parse completely before running it, and the group ends with exit. Launchers also run a per-run copy.
+{
 SERVER="$1"; SRC=/data/fly-dvfs
 OVERRIDE="${FLYDVFS_REF_OVERRIDE_MHZ:-${2:-}}"
 case "$SERVER" in
@@ -192,3 +196,5 @@ for pct in $CAPS; do
 done
 echo "static v2 $SERVER end $(date -Is)" | tee -a "$STATUS"
 fix_owner
+exit
+}   # end MIDRUN_EDIT_GUARD

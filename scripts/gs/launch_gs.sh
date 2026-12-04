@@ -21,7 +21,11 @@ if [ -n "$(docker ps -q)" ]; then
 fi
 docker image inspect "$IMG" >/dev/null 2>&1 || { echo "image $IMG missing (not building one)"; exit 4; }
 docker rm "$NAME" >/dev/null 2>&1
+# MIDRUN_EDIT_GUARD: run a per-run read-only copy of the campaign script (see scripts/grokbot/snapshot_campaign.sh)
+source "$HOME/fly-dvfs-grokbot/scripts/grokbot/snapshot_campaign.sh"
+CAM=$(snapshot_campaign scripts/gs/campaign_gs.sh "$NAME") || { echo "snapshot failed, not launching"; exit 5; }
 docker run -d --name "$NAME" --gpus all --privileged --ipc=host -e HOST_UID=$(id -u):$(id -g) "${XENV[@]}" \
   -e GS_LOG_VERSION=${GS_LOG_VERSION:-v2} -v my_volume:/data -v $HOME/fly-dvfs-grokbot:/code "$IMG" \
-  bash -lc "bash /code/scripts/gs/campaign_gs.sh $SERVER $MODE \"$MODELS\"; $TAILCMD"
+  bash -lc "bash $CAM $SERVER $MODE \"$MODELS\"; $TAILCMD"
+echo "campaign snapshot: $CAM"
 echo "launched $NAME on $SERVER ($IMG, $MODE) $(date -Is)"

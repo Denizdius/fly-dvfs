@@ -30,9 +30,13 @@ if [ -n "$OVERRIDE" ]; then
   DOCKER_ENV+=(-e FLYDVFS_REF_OVERRIDE_MHZ="$OVERRIDE")
   CAM_ARGS="$SERVER $OVERRIDE"
 fi
+# MIDRUN_EDIT_GUARD: run a per-run read-only copy of the campaign script (see scripts/grokbot/snapshot_campaign.sh)
+source "$HOME/fly-dvfs-grokbot/scripts/grokbot/snapshot_campaign.sh"
+CAM=$(snapshot_campaign scripts/grokbot/campaign_static_apl21.sh "$NAME") || { echo "snapshot failed, not launching"; exit 5; }
 docker run -d --name "$NAME" --gpus all --privileged --ipc=host \
   "${DOCKER_ENV[@]}" \
   -v my_volume:/data -v $HOME/fly-dvfs-grokbot:/code \
   "$IMG" \
-  bash -lc "bash /code/scripts/grokbot/campaign_static_apl21.sh $CAM_ARGS; nvidia-smi -rgc; nvidia-smi -rmc"
+  bash -lc "bash $CAM $CAM_ARGS; nvidia-smi -rgc; nvidia-smi -rmc"
+echo "campaign snapshot: $CAM"
 echo "launched $NAME on $SERVER ($IMG) override=${OVERRIDE:-none} $(date -Is)"

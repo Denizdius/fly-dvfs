@@ -9,6 +9,10 @@ if [ "$SERVER" = apl21 ]; then NAME=flydvfs_h5_apl21; [[ "$MODE" == sanity* ]] &
 if [ -n "$(nvidia-smi --query-compute-apps=pid --format=csv,noheader)" ]; then echo "GPU busy, not launching"; exit 3; fi
 if [ -n "$(docker ps -q)" ]; then echo "containers running, not launching:"; docker ps --format '{{.Names}} {{.Image}}'; exit 3; fi
 docker rm -f "$NAME" >/dev/null 2>&1
+# MIDRUN_EDIT_GUARD: run a per-run read-only copy of the campaign script (see scripts/grokbot/snapshot_campaign.sh)
+source "$HOME/fly-dvfs-grokbot/scripts/grokbot/snapshot_campaign.sh"
+CAM=$(snapshot_campaign scripts/grokbot/campaign_h5.sh "$NAME") || { echo "snapshot failed, not launching"; exit 5; }
 docker run -d --name "$NAME" --gpus all --privileged --ipc=host -e HOST_UID=$(id -u):$(id -g) "${XENV[@]}" -v my_volume:/data -v $HOME/fly-dvfs-grokbot:/code "$IMG" \
-  bash -lc "bash /code/scripts/grokbot/campaign_h5.sh $SERVER $MODE; $TAILCMD"
+  bash -lc "bash $CAM $SERVER $MODE; $TAILCMD"
+echo "campaign snapshot: $CAM"
 echo "launched $NAME on $SERVER ($IMG) $(date -Is)"

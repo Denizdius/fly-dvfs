@@ -9,6 +9,10 @@
 # Order: dummy alpaca b64 (discarded), alpaca b8..256 o500, dummy longbench b64, longbench b8..256 o500,
 #        alpaca b256 o2000, longbench b256 o2000. 10 s idle between executions; clocks + power limit reset after every run.
 set -u
+# MIDRUN_EDIT_GUARD: bash reads a script incrementally by byte offset, so editing the file while it runs
+# can make it re-execute or fail (apl21/des02 gs v3, commit 2048411). The whole body is one brace group that
+# bash must parse completely before running it, and the group ends with exit. Launchers also run a per-run copy.
+{
 SERVER="$1"; MODE="${2:-full}"; SRC=/data/fly-dvfs
 case "$SERVER" in apl18) ROOT=/code/h5_logs ;; des02) ROOT=/code/h5_logs_des02 ;; apl11) ROOT=/code/h5_logs_apl11 ;; apl21) ROOT=/code/h5_logs_apl21 ;; *) echo "bad server"; exit 2 ;; esac
 [[ "$MODE" == sanity* ]] && ROOT=$ROOT/sanity
@@ -88,3 +92,5 @@ else
   for ds in alpaca longbench; do run_one $ds 256 2000 ${ds}_b256_o2000; done
 fi
 echo "h5 campaign $SERVER $MODE end $(date -Is)" | tee -a "$STATUS"
+exit
+}   # end MIDRUN_EDIT_GUARD
