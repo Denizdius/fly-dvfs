@@ -50,16 +50,26 @@ export PYTHONUNBUFFERED=1 CUDA_VISIBLE_DEVICES=0 PYTORCH_CUDA_ALLOC_CONF=expanda
 mkdir -p /data/fly-dvfs-grokbot/work; cd /data/fly-dvfs-grokbot/work
 PYTHONPATH=/code/snap_gs python -c 'import flydvfs_gs.golden, pynvml; print("gs at", flydvfs_gs.golden.__file__)' || { echo "FATAL: flydvfs_gs not importable"; exit 2; }
 DEFAULT_W=$(nvidia-smi $GI --query-gpu=power.default_limit --format=csv,noheader,nounits | awk '{printf "%d", $1 + 0.5}')
+# Deniz 2026-12-04: the H100 NVL on apl10 runs at 400 W. Its vBIOS default (310 W) is not used; nvidia-persistenced is masked
+# on apl10, so the limit falls back to 310 W on reboot/driver reload: set it, with persistence, before and after every run.
+POWER_W=$DEFAULT_W; [ "$SERVER" = apl10 ] && POWER_W=400
+power_ok() {  # apl10 only: enforced power limit == POWER_W and persistence on, else log and return 1 (other servers unchanged)
+  [ "$SERVER" = apl10 ] || return 0
+  local e pm; e=$(nvidia-smi $GI --query-gpu=enforced.power.limit --format=csv,noheader,nounits | awk '{printf "%d", $1 + 0.5}')
+  pm=$(nvidia-smi $GI --query-gpu=persistence_mode --format=csv,noheader)
+  [ "$e" = "$POWER_W" ] && [ "$pm" = Enabled ] && return 0
+  echo "POWER CHECK FAILED enforced=${e} W want=${POWER_W} W persistence=${pm} $(date -Is)" | tee -a "$STATUS"; return 1
+}
 reset_gpu() {
   nvidia-smi $GI -pm 1 >/dev/null 2>&1 || echo "pm failed"
   nvidia-smi $GI -rgc >/dev/null 2>&1 || echo "rgc skipped/failed (expected on des02)"
   nvidia-smi $GI -rmc >/dev/null 2>&1 || echo "rmc skipped/failed"
-  nvidia-smi $GI -pl "$DEFAULT_W" >/dev/null 2>&1 || echo "pl skipped/failed"
+  nvidia-smi $GI -pl "$POWER_W" >/dev/null 2>&1 || echo "pl skipped/failed"
   nvidia-smi $GI --query-gpu=persistence_mode,power.limit,clocks.sm,clocks.mem --format=csv,noheader
 }
 fix_owner() { [ -n "${HOST_UID:-}" ] && { chown -R "$HOST_UID" "$ROOT" 2>/dev/null; chown "$HOST_UID" "$(dirname "$ROOT")" 2>/dev/null; }; }
 trap 'reset_gpu; fix_owner; echo "trap reset $(date -Is)"' EXIT
-nvidia-smi $GI --query-gpu=name,driver_version,persistence_mode,power.limit,power.default_limit,clocks.sm,clocks.max.sm --format=csv | tee "$ROOT/gpu_start.csv"
+nvidia-smi $GI --query-gpu=name,driver_version,persistence_mode,power.limit,enforced.power.limit,power.default_limit,clocks.sm,clocks.max.sm --format=csv | tee "$ROOT/gpu_start.csv"
 build_cmd() {  # ds b o out -> CMD array (uses $MODEL)
   local ds=$1 b=$2 o=$3 out=$4 ml
   if [ "$SERVER" = des02 ]; then
@@ -82,6 +92,7 @@ run_one() {  # dataset batch out_tokens name
   build_cmd "$ds" "$b" "$o" "$out"
   printf '%q ' "${CMD[@]}" > "$out/cmd.txt"; echo >> "$out/cmd.txt"
   reset_gpu > "$out/gpu_before.txt"
+  power_ok || { echo "ABORT: power limit not ${POWER_W} W before $name" | tee -a "$STATUS"; exit 3; }
   echo "START gs ${VARIANT:-v3} $MODEL $name $(date -Is)" | tee -a "$STATUS"
   ( export PYTHONPATH=/code/snap_gs${PYTHONPATH:+:$PYTHONPATH} GS_VARIANT="${VARIANT:-v3}"; python -u -m flydvfs_gs --out "$out" --max-mhz "$MAXMHZ" --shape "$shape" --memory "$ROOT/gs_memory.json" -- "${CMD[@]}" ) > "$out/run.log" 2>&1 || rc=$?
   reset_gpu > "$out/gpu_after.txt"
