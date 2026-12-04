@@ -219,6 +219,25 @@ class Nvml:
         )
         return int(value.value)
 
+    def power_limit_mw(self, index: int) -> int:
+        """Power limit in force now (may differ from the default when an admin set it)."""
+        value = c_uint()
+        self._check(
+            self.lib.nvmlDeviceGetPowerManagementLimit(self._handle(index), byref(value)),
+            "nvmlDeviceGetPowerManagementLimit",
+        )
+        return int(value.value)
+
+    def memory_bus_width_bits(self, index: int) -> int:
+        """Memory bus width from NVML (same device order as every other NVML call here)."""
+        try:
+            function = self.lib.nvmlDeviceGetMemoryBusWidth
+        except AttributeError as exc:
+            raise NvmlError("nvmlDeviceGetMemoryBusWidth is not available in this driver") from exc
+        value = c_uint()
+        self._check(function(self._handle(index), byref(value)), "nvmlDeviceGetMemoryBusWidth")
+        return int(value.value)
+
     def power_limit_range_mw(self, index: int) -> tuple[int, int]:
         low, high = c_uint(), c_uint()
         self._check(

@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 import signal
+import socket
 import subprocess
 import tempfile
 import threading
@@ -38,13 +39,27 @@ def ensure_sampler() -> Path:
         str(_SOURCE), "-o", str(_LIBRARY),
         f"-L{cuda}/lib64", "-lcuda", "-lcupti", "-ldl", "-pthread",
     ]
+    # Build into a per-process temp file and rename it into place: the package lives on a shared NFS home, and two hosts
+    # starting at once must never load a half-written library (code review #11).
+    temp = _LIBRARY.with_name(f".{_LIBRARY.name}.{socket.gethostname()}.{os.getpid()}.tmp")
+    command[command.index(str(_LIBRARY))] = str(temp)
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:
+        temp.unlink(missing_ok=True)
         raise RuntimeError(result.stderr.strip() or "failed to build the PM sampler")
+    os.replace(temp, _LIBRARY)
     return _LIBRARY
 
 
-def memory_bus_width_bits(index: int) -> int:
+def memory_bus_width_bits(index: int, nvml: "Nvml | None" = None) -> int:
+    """Memory bus width of NVML device `index` (code review #10). NVML is asked first, so the index means the same card as
+    in every other NVML call. The CUDA fallback numbers devices by CUDA_DEVICE_ORDER, which defaults to FASTEST_FIRST, so it
+    is only used when it cannot pick a different card: a single device, or CUDA_DEVICE_ORDER=PCI_BUS_ID."""
+    if nvml is not None:
+        try:
+            return nvml.memory_bus_width_bits(index)
+        except NvmlError:
+            pass
     import ctypes
     from ctypes import c_int, c_uint, byref, POINTER
 
@@ -57,6 +72,12 @@ def memory_bus_width_bits(index: int) -> int:
     cuda.cuDeviceGetAttribute.restype = c_int
     if cuda.cuInit(0) != 0:
         raise NvmlError("cuInit failed while reading the memory bus width")
+    count = c_int()
+    cuda.cuDeviceGetCount.argtypes = [POINTER(c_int)]
+    cuda.cuDeviceGetCount.restype = c_int
+    if cuda.cuDeviceGetCount(byref(count)) == 0 and count.value > 1 and os.environ.get("CUDA_DEVICE_ORDER") != "PCI_BUS_ID":
+        raise NvmlError("several CUDA devices and CUDA_DEVICE_ORDER is not PCI_BUS_ID: the CUDA index may name another card "
+                        "than NVML index %d; set CUDA_DEVICE_ORDER=PCI_BUS_ID" % index)
     device = c_int()
     if cuda.cuDeviceGet(byref(device), index) != 0:
         raise NvmlError(f"CUDA device {index} was not found")
@@ -339,7 +360,8 @@ class _Actuator:
     def __init__(self, nvml: Nvml, lock: threading.Lock, gpu: int, device, cap: "_Cap", kind: str) -> None:
         self.nvml, self.lock, self.gpu, self.device, self.cap, self.kind = nvml, lock, gpu, device, cap, kind
         self.sustained: int = device.sm_max_mhz
-        self.pl_default = nvml.default_power_limit_mw(gpu) if kind in ("pl", "both") else 0
+        # 100 % = the limit in force when the run starts, not power.default_limit (code review #2)
+        self.pl_default = nvml.power_limit_mw(gpu) if kind in ("pl", "both") else 0
         self.pl_min = nvml.power_limit_range_mw(gpu)[0] if kind in ("pl", "both") else 0
         self.current: float | None = None
 
@@ -629,7 +651,10 @@ def run_application(
         device = nvml.read_device(gpu)
         if not device.supported_clocks_available:
             raise NvmlError("supported SM clocks are unavailable, so a lock would be invented")
-        bus_bits = memory_bus_width_bits(gpu)
+        bus_bits = memory_bus_width_bits(gpu, nvml)
+        # the power limit in force at start; the pl actuator scales it and the exit path restores it (code review #2:
+        # restoring power.default_limit silently changed a limit an admin had set)
+        start_power_limit_mw = nvml.power_limit_mw(gpu) if os.environ.get("FLYDVFS_ACTUATOR", "sm") in ("pl", "both") else None
         peak = dram_peak_bytes_per_s(device.mem_max_mhz, bus_bits)
         # GPU-time windows are nanoseconds. The cycle count remains for the SYSCLK fallback.
         interval_ns = max(1, int(round(sample_ms * 1_000_000)))
@@ -749,6 +774,22 @@ def run_application(
                     locked = target
                 hold_until = time.perf_counter() + cap_window_s
         finally:
+            # code review #9: unlock and restore the power limit first, then stop the application, and only then write
+            # the trace and draw figures, so an interrupted run never leaves vLLM running capped while matplotlib works.
+            try:
+                with nvml_lock:
+                    nvml.unlock_sm_clock(gpu)
+                    if start_power_limit_mw is not None:
+                        nvml.set_power_limit_mw(gpu, start_power_limit_mw)
+            except NvmlError as exc:
+                print(f"[flydvfs] unlock failed: {exc}")
+            if process is not None and process.poll() is None:
+                process.send_signal(signal.SIGTERM)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
             rows = trace.stop()
             trace_path = output_dir / "trace.csv"
             try:
@@ -760,20 +801,6 @@ def run_application(
                     print(f"[flydvfs] frequency {frequency_path}")
             except Exception as exc:
                 print(f"[flydvfs] could not write the trace figures: {exc}")
-            try:
-                with nvml_lock:
-                    nvml.unlock_sm_clock(gpu)
-                    if os.environ.get("FLYDVFS_ACTUATOR", "sm") in ("pl", "both"):
-                        nvml.set_power_limit_mw(gpu, nvml.default_power_limit_mw(gpu))
-            except NvmlError as exc:
-                print(f"[flydvfs] unlock failed: {exc}")
-            if process is not None and process.poll() is None:
-                process.send_signal(signal.SIGTERM)
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
             try:
                 samples.close()
                 health = {

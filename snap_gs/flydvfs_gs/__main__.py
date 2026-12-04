@@ -76,6 +76,24 @@ FMT = struct.Struct("<dQIIIQII")
 HOOK_DIR = str(Path(__file__).resolve().parent / "hook")
 
 
+def code_version():
+    """Which controller code ran (code review #1). Prefers CODE_VERSION.json written by the launcher next to the snapshot
+    of the package (scripts/grokbot/snapshot_campaign.sh snapshot_code); else asks git in the package directory."""
+    root = Path(__file__).resolve().parent.parent
+    f = root / "CODE_VERSION.json"
+    if f.exists():
+        try:
+            d = json.loads(f.read_text()); d["source"] = "snapshot"; d["path"] = str(root); return d
+        except Exception as exc:
+            return dict(source="snapshot", error=repr(exc), path=str(root))
+    try:
+        rev = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5).stdout.strip()
+        dirty = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--", "."], capture_output=True, text=True, timeout=5).stdout.strip()
+        return dict(source="git", rev=rev or None, dirty=bool(dirty), path=str(root))
+    except Exception as exc:
+        return dict(source="none", error=repr(exc), path=str(root))
+
+
 def detect_period(t_axis, x):
     """Load period of the running count (ours; the idea is GPOEO's period detection, Algorithm 1 / PyEPOpt.py L791-843, applied to
     the running count instead of the power trace). t_axis: seconds on the phase's own time axis (increasing); x: values.
@@ -106,7 +124,10 @@ def detect_period(t_axis, x):
     best = min(cands, key=err)
     if err(best) >= 9.0:
         return None, None
-    T = min(np.arange(best * 0.9, best * 1.1 + 1e-9, 0.1), key=err)
+    # refinement: 21 relative steps over +-10 % plus the candidate itself (code review #6: the old absolute 0.1 s grid
+    # skipped `best` and biased short periods, e.g. 0.6 s -> 0.64 s)
+    # err() works on whole 1/PERIOD_FS samples, so neighbouring grid points often tie: ties go to the one closest to `best`
+    T = min([best] + list(np.linspace(best * 0.9, best * 1.1, 21)), key=lambda c: (round(err(c), 12), abs(c - best)))
     T = min(max(float(T), PERIOD_MIN_S), PERIOD_MAX_S)   # the +-10 % refinement stays inside [PERIOD_MIN_S, PERIOD_MAX_S] (Deniz t440u, fix 6)
     return T, err(T)
 
@@ -253,12 +274,30 @@ class Gpu:
         self.locked = mhz
 
     def reset(self):
+        """Unlock the SM clock. Returns None on success, else the error text; the lock stays recorded when it failed
+        (code review #8: a failed reset was invisible)."""
         try:
             with self.lock:
                 N.nvmlDeviceResetGpuLockedClocks(self.h)
-        except N.NVMLError:
-            pass
+        except N.NVMLError as exc:
+            print(f"[gs] clock reset failed: {exc}", file=sys.stderr)
+            return str(exc)
         self.locked = None
+        return None
+
+    def applied_clocks(self):
+        """SM clock and the locked range NVML reports now (None where the driver has no such query)."""
+        r = {}
+        with self.lock:
+            try:
+                r["sm_mhz"] = N.nvmlDeviceGetClockInfo(self.h, N.NVML_CLOCK_SM)
+            except N.NVMLError:
+                r["sm_mhz"] = None
+            try:
+                r["max_clock_policy_mhz"] = N.nvmlDeviceGetMaxClockInfo(self.h, N.NVML_CLOCK_SM)
+            except N.NVMLError:
+                r["max_clock_policy_mhz"] = None
+        return r
 
     def close(self):
         self.stop.set()
@@ -301,7 +340,7 @@ def main(argv=None):
     FIX1 = variant in ("f1", "f12")
     FIX2 = variant in ("f2", "f12")
     FIX3 = variant == "f3"
-    cmd = [c for c in a.command if c != "--"]
+    cmd = a.command[1:] if a.command[:1] == ["--"] else list(a.command)   # drop only the separator (code review #14)
     out = a.out
     out.mkdir(parents=True, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="gs-")
@@ -310,14 +349,18 @@ def main(argv=None):
     gpu.reset()
     REF = a.max_mhz or gpu.sm_max
     # ---- gear grid: GPOEO gears = every supported SM clock (paper 5.1.1; PowerManager.cpp L23-25, L89) ----
-    card = [c for c in gpu.supported if c <= REF] or list(range(210, REF + 1, 15))
+    card = [c for c in gpu.supported if c <= REF]
+    if not card:   # code review #15: never invent gears; without NVML's supported clocks the search has no valid grid
+        print("[gs] NVML lists no supported SM clocks for this GPU; refusing to run gs (use a static cap instead)", file=sys.stderr)
+        gpu.close()
+        return 3
     n_card = len(card)
     gears = [c for c in card if c >= FLOOR_PCT / 100 * REF - 1e-9 and c < REF] + [REF]   # last gear = 100 % (unlocked)
     TOP = len(gears) - 1
     RADIUS = radius_for(n_card)
     pct = lambda g: round(100.0 * gears[g] / REF, 2)
     mhz = lambda g: gears[g]
-    S = dict(gear=TOP, hist=[(0.0, TOP)], switches=0, last_switch=-1e9, follow=None, follow_s=[], gear_time={}, t_first=None)
+    S = dict(gear=TOP, hist=[(0.0, TOP)], switches=0, last_switch=-1e9, first_step_t=-1e9, follow=None, follow_s=[], gear_time={}, t_first=None)
 
     def gear_at(t):
         h = S["hist"]
@@ -325,6 +368,14 @@ def main(argv=None):
             if h[i][0] <= t:
                 return h[i][1]
         return TOP
+
+    def settled(t, dt):
+        """G2 per step (code review #7): the switch in force at t is >= SETTLE_S old and no switch happens inside [t, t + dt].
+        (Before, the check used the LATEST switch, so a switch made after t, e.g. at a prefill wave, dropped valid steps.)"""
+        h = S["hist"]
+        i = bisect.bisect_right([x[0] for x in h], t) - 1
+        t_sw = max(h[i][0] if i >= 0 else -1e9, S["first_step_t"])
+        return t - t_sw >= SETTLE_S and not (i + 1 < len(h) and h[i + 1][0] <= t + dt)
     hook = Hook(sock, out, lambda t: pct(gear_at(t)))
     log = open(out / "gs_decisions.csv", "w", newline="")
     lw = csv.writer(log)
@@ -462,6 +513,7 @@ def main(argv=None):
             summary.update(sustained_mhz=sustained, start_target_mhz=round(START_PRIOR * sustained, 1), start_gear=START, start_pct=pct(START))
             dlog("ctl", "sustained", START, f"fix 3: sustained {sustained} MHz, start gear {pct(START)} % ({mhz(START)} MHz) = nearest to {START_PRIOR} x sustained")
         S["last_switch"] = tg0          # G2/G7: the first 0.3 s after the first step are not measured
+        S["first_step_t"] = tg0
         idx = 0
         wave_on = False; wave_t0 = 0.0; last_pf_t = -1e9
         last_tick = time.monotonic()
@@ -559,7 +611,7 @@ def main(argv=None):
                 if C.mode in ("reuse", "follow"):
                     continue
                 g = want(C)
-                if gear_at(t) != g or (t - S["last_switch"]) < SETTLE_S:
+                if gear_at(t) != g or not settled(t, dt):
                     continue
                 e0 = gpu.energy_at(t); e1 = gpu.energy_at(t + dt)
                 if e0 is None or e1 is None:
@@ -598,7 +650,8 @@ def main(argv=None):
         dlog("ctl", "error", None, repr(exc))
         raise
     finally:
-        gpu.reset()
+        reset_err = gpu.reset()
+        clocks_after_reset = gpu.applied_clocks()
         dlog("ctl", "end", None, "reset clocks (unlocked)")
         if proc is not None and proc.poll() is None:
             proc.terminate()
@@ -647,7 +700,8 @@ def main(argv=None):
                        n_waves=len(waves), median_wave_s=st.median(waves) if waves else None,
                        gear_time_share={f"{pct(k)}% ({mhz(k)} MHz)": round(v / tot_t, 4) for k, v in sorted(S["gear_time"].items())},
                        hook_msgs=hook.n, hook_missing=hook.last_seq - hook.n,
-                       wall_s=round(time.monotonic() - t0, 2), lock_after_reset=gpu.locked, **gen)
+                       wall_s=round(time.monotonic() - t0, 2), lock_after_reset=gpu.locked, reset_error=reset_err,
+                       clocks_after_reset=clocks_after_reset, code_version=code_version(), **gen)
         (out / "gs_summary.json").write_text(json.dumps(summary, indent=1, default=str))
         # ---- G6: store this run's caps for the next run of the shape ----
         if a.memory and a.shape:

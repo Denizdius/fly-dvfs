@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
         "--compute-fraction",
         type=float,
         default=None,
-        help="0..1 compute-bound score to print. 0.90 and above leaves the SM clock uncapped.",
+        help="0..1 compute-bound score to print. 0.80 and above leaves the SM clock uncapped (see flydvfs/mapping.py).",
     )
     parser.add_argument("--delay", type=float, default=60, help="Seconds to leave the clock unlocked after the application starts.")
     parser.add_argument("--cap-window", type=float, default=1, help="Seconds to hold a clock choice before reading again.")
@@ -41,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output-dir", type=Path, default=None, help="Directory for the 100 ms trace and figures.")
     parser.add_argument("command", nargs=argparse.REMAINDER, help="Application to run. Put -- before its own flags.")
     args = parser.parse_args(argv)
-    command = [item for item in args.command if item != "--"]
+    command = args.command[1:] if args.command[:1] == ["--"] else list(args.command)   # drop only the separator
 
     if command:
         from flydvfs.control import run_application

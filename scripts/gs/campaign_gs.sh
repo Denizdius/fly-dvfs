@@ -48,7 +48,9 @@ mkdir -p /root/.cache/tokenpowerbench/longbench
 set +u; source "$SRC/TokenPowerBench/.venv/bin/activate"; set -u
 export PYTHONUNBUFFERED=1 CUDA_VISIBLE_DEVICES=0 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 mkdir -p /data/fly-dvfs-grokbot/work; cd /data/fly-dvfs-grokbot/work
-PYTHONPATH=/code/snap_gs python -c 'import flydvfs_gs.golden, pynvml; print("gs at", flydvfs_gs.golden.__file__)' || { echo "FATAL: flydvfs_gs not importable"; exit 2; }
+GS_CODE=${GS_CODE:-/code/snap_gs}   # per-run read-only controller snapshot from launch_gs.sh (code review #1); live tree only when run by hand
+echo "controller code: $GS_CODE $(cat "$GS_CODE/CODE_VERSION.json" 2>/dev/null)" | tee -a "$STATUS"
+PYTHONPATH=$GS_CODE python -c 'import flydvfs_gs.golden, pynvml; print("gs at", flydvfs_gs.golden.__file__)' || { echo "FATAL: flydvfs_gs not importable"; exit 2; }
 DEFAULT_W=$(nvidia-smi $GI --query-gpu=power.default_limit --format=csv,noheader,nounits | awk '{printf "%d", $1 + 0.5}')
 reset_gpu() {
   nvidia-smi $GI -pm 1 >/dev/null 2>&1 || echo "pm failed"
@@ -83,7 +85,7 @@ run_one() {  # dataset batch out_tokens name
   printf '%q ' "${CMD[@]}" > "$out/cmd.txt"; echo >> "$out/cmd.txt"
   reset_gpu > "$out/gpu_before.txt"
   echo "START gs ${VARIANT:-v3} $MODEL $name $(date -Is)" | tee -a "$STATUS"
-  ( export PYTHONPATH=/code/snap_gs${PYTHONPATH:+:$PYTHONPATH} GS_VARIANT="${VARIANT:-v3}"; python -u -m flydvfs_gs --out "$out" --max-mhz "$MAXMHZ" --shape "$shape" --memory "$ROOT/gs_memory.json" -- "${CMD[@]}" ) > "$out/run.log" 2>&1 || rc=$?
+  ( export PYTHONPATH=$GS_CODE${PYTHONPATH:+:$PYTHONPATH} GS_VARIANT="${VARIANT:-v3}"; python -u -m flydvfs_gs --out "$out" --max-mhz "$MAXMHZ" --shape "$shape" --memory "$ROOT/gs_memory.json" -- "${CMD[@]}" ) > "$out/run.log" 2>&1 || rc=$?
   reset_gpu > "$out/gpu_after.txt"
   local sm=$(python3 -c "import json;d=json.load(open('$out/gs_summary.json'));p=d['phases'];f=lambda n:'%s %s%%/%sMHz %str %ss'%(p[n]['state'],p[n]['best_measured_pct'],p[n]['best_measured_mhz'],p[n]['n_trials'],p[n]['n_searches']);print('dec=%s pf=%s reuse=%s sw=%s gen=%ss/%sJ'%(f('decode'),f('prefill'),d.get('reuse'),d.get('switches'),d.get('gen_window_s'),d.get('gen_window_energy_j')))" 2>/dev/null)
   echo "END gs ${VARIANT:-v3} $MODEL $name exit=$rc $sm $(date -Is)" | tee -a "$STATUS"; fix_owner
