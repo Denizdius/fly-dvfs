@@ -219,6 +219,15 @@ class Nvml:
         )
         return int(value.value)
 
+    def power_limit_mw(self, index: int) -> int:
+        """Power limit currently in force (enforced), in milliwatts."""
+        value = c_uint()
+        self._check(
+            self.lib.nvmlDeviceGetEnforcedPowerLimit(self._handle(index), byref(value)),
+            "nvmlDeviceGetEnforcedPowerLimit",
+        )
+        return int(value.value)
+
     def power_limit_range_mw(self, index: int) -> tuple[int, int]:
         low, high = c_uint(), c_uint()
         self._check(

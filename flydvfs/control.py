@@ -6,6 +6,7 @@ import fcntl
 import json
 import os
 import signal
+import socket
 import subprocess
 import tempfile
 import threading
@@ -35,12 +36,18 @@ def ensure_sampler() -> Path:
     command = [
         "g++", "-shared", "-fPIC", "-O2", "-std=c++17",
         f"-I{cuda}/include",
-        str(_SOURCE), "-o", str(_LIBRARY),
+        str(_SOURCE), "-o", None,
         f"-L{cuda}/lib64", "-lcuda", "-lcupti", "-ldl", "-pthread",
     ]
+    # Build to a per-process temp file and rename it into place: the package sits on a shared NFS home, and two hosts
+    # starting at once must never load a half-written library (rename is atomic on one filesystem).
+    tmp = _LIBRARY.with_name(f".{_LIBRARY.name}.{socket.gethostname()}.{os.getpid()}.tmp")
+    command[command.index(None)] = str(tmp)
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:
+        tmp.unlink(missing_ok=True)
         raise RuntimeError(result.stderr.strip() or "failed to build the PM sampler")
+    os.replace(tmp, _LIBRARY)
     return _LIBRARY
 
 
@@ -48,6 +55,11 @@ def memory_bus_width_bits(index: int) -> int:
     import ctypes
     from ctypes import c_int, c_uint, byref, POINTER
 
+    # NVML numbers GPUs in PCI bus order; CUDA's default order is "fastest first". Without PCI_BUS_ID a multi-GPU host
+    # can read another card's bus width. The variable must be set before cuInit in this process.
+    os.environ.setdefault("CUDA_DEVICE_ORDER", "PCI_BUS_ID")
+    if os.environ["CUDA_DEVICE_ORDER"] != "PCI_BUS_ID":
+        raise NvmlError("CUDA_DEVICE_ORDER must be PCI_BUS_ID so the CUDA index matches the NVML index")
     cuda = ctypes.CDLL("libcuda.so.1")
     cuda.cuInit.argtypes = [c_uint]
     cuda.cuInit.restype = c_int
@@ -672,6 +684,9 @@ def run_application(
         policy = os.environ.get("FLYDVFS_POLICY", "fraction")
         sustained: int | None = None
         print(f"[flydvfs] policy {policy}", flush=True)
+        initial_power_mw: int | None = None
+        if os.environ.get("FLYDVFS_ACTUATOR", "sm") in ("pl", "both"):
+            initial_power_mw = nvml.power_limit_mw(gpu)   # restored on exit (not the board default; review #2)
         trace.start()
         try:
             process = subprocess.Popen(command, env=env)
@@ -749,6 +764,22 @@ def run_application(
                     locked = target
                 hold_until = time.perf_counter() + cap_window_s
         finally:
+            # Order (review #9): give the GPU back first, then stop the application, then write the trace and figures,
+            # so an exception or Ctrl-C never leaves vLLM running capped while matplotlib draws.
+            try:
+                with nvml_lock:
+                    nvml.unlock_sm_clock(gpu)
+                    if initial_power_mw is not None:
+                        nvml.set_power_limit_mw(gpu, initial_power_mw)
+            except NvmlError as exc:
+                print(f"[flydvfs] unlock failed: {exc}")
+            if process is not None and process.poll() is None:
+                process.send_signal(signal.SIGTERM)
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
             rows = trace.stop()
             trace_path = output_dir / "trace.csv"
             try:
@@ -760,20 +791,6 @@ def run_application(
                     print(f"[flydvfs] frequency {frequency_path}")
             except Exception as exc:
                 print(f"[flydvfs] could not write the trace figures: {exc}")
-            try:
-                with nvml_lock:
-                    nvml.unlock_sm_clock(gpu)
-                    if os.environ.get("FLYDVFS_ACTUATOR", "sm") in ("pl", "both"):
-                        nvml.set_power_limit_mw(gpu, nvml.default_power_limit_mw(gpu))
-            except NvmlError as exc:
-                print(f"[flydvfs] unlock failed: {exc}")
-            if process is not None and process.poll() is None:
-                process.send_signal(signal.SIGTERM)
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
             try:
                 samples.close()
                 health = {
