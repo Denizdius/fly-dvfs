@@ -62,6 +62,16 @@ SHORT_RUN_S = 60.0      # G6 (Q8 approved): a shape is "very short" when its pre
 FOLLOW_MAX_S = 3.0      # switch-follow latency is logged up to 3 s (log only, no control use)
 PF_WAVE_MIN_S = 1.0     # Deniz Q9: prefill gets its own search only when the median prefill wave lasts > 1 s
 PF_MIN_WAVES = 3        # Q9 detail (ours): the median is taken over >= 3 completed waves
+# ---- switchable variants (Deniz t450u: "Test all three fixes"); default v3 = no variant ----
+#   f1  extra walk probe: when the downward walk says "not better than pred", one more walk step a full radius further down
+#   f2  trial score = EDP per scheduler step (E/steps x t/steps), as h5 decode, instead of EDP per token
+#   f3  initial searches start at the gear nearest 0.90 x sustained clock (h5 prior), instead of the top gear (R1)
+#   f12 = f1 + f2
+#   selected by --variant or by the environment variable GS_VARIANT (CLI wins); "" / v3 = v3 behaviour unchanged
+START_PRIOR = 0.90          # fix 3: fraction of the sustained clock (h5 prior, h5 __main__.py P["prior"])
+SUSTAINED_MEASURE_S = 1.5   # fix 3: sustained clock measured for 1.5 s after the first hook step (h5 measure_s)
+SUSTAINED_UTIL = 60         # fix 3: busy samples = GPU util >= 60 % (h5)
+VARIANTS = ("v3", "f1", "f2", "f3", "f12")
 FMT = struct.Struct("<dQIIIQII")
 HOOK_DIR = str(Path(__file__).resolve().parent / "hook")
 
@@ -280,8 +290,17 @@ def main(argv=None):
     ap.add_argument("--max-mhz", type=int, default=None, help="cap reference = card MAX SM clock (default NVML max)")
     ap.add_argument("--shape", default=None, help="shape name for the short-run memory (G6)")
     ap.add_argument("--memory", type=Path, default=None, help="JSON file with the caps of earlier runs per shape (G6)")
+    ap.add_argument("--variant", default=None, choices=VARIANTS, help="switchable fix variant (default: GS_VARIANT or v3)")
     ap.add_argument("command", nargs=argparse.REMAINDER)
     a = ap.parse_args(argv)
+    variant = (a.variant or os.environ.get("GS_VARIANT") or "v3").strip().lower()
+    if variant in ("", "0", "none", "default"):
+        variant = "v3"
+    if variant not in VARIANTS:
+        print(f"[gs] unknown variant {variant!r}; allowed: {VARIANTS}", file=sys.stderr); return 2
+    FIX1 = variant in ("f1", "f12")
+    FIX2 = variant in ("f2", "f12")
+    FIX3 = variant == "f3"
     cmd = [c for c in a.command if c != "--"]
     out = a.out
     out.mkdir(parents=True, exist_ok=True)
@@ -359,7 +378,7 @@ def main(argv=None):
 
     def start_search(C, kind, start, now, why=""):
         dflt = None    # Deniz Q1: GPOEO's 0.75 rule (PyEPOpt.py L1489) is inactive (see golden.LOW_STOP)
-        C.search = Search(start=start, floor=0, radius=RADIUS, reward_default=dflt)
+        C.search = Search(start=start, floor=0, radius=RADIUS, reward_default=dflt, extra_probe=1 if FIX1 else 0)
         C.mode = "search"; C.trial = None; C.mon = None; C.dq = {}
         C.search_info = dict(id=len(C.searches) + 1, kind=kind, why=why, start_gear=start, start_mhz=mhz(start), start_pct=pct(start),
                              radius_gears=RADIUS, t_start=round(now - t0, 3), reward_default_given=dflt)
@@ -403,7 +422,7 @@ def main(argv=None):
     env["PYTHONPATH"] = HOOK_DIR + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     proc = None
     rc = 1
-    summary = dict(controller="gs", method="GPOEO online local search (golden section), objective EDP per token",
+    summary = dict(controller="gs", variant=variant, method="GPOEO online local search (golden section), objective EDP per token",
                    source=dict(paper="Wang et al., Dynamic GPU Energy Optimization for Machine Learning Training Workloads, IEEE TPDS 2022",
                                doi="10.1109/TPDS.2021.3137867", code="github.com/ruixueqingyang/GPOEO@37d5a340ca30",
                                reductions=["R1 start at 100 % (no XGBoost start)"], smoothing="degree-3 fit of energy and time per token over the measured gears, argmin of E*T (PyEPOpt.py L1613-1674); fallbacks ours"),
@@ -426,6 +445,22 @@ def main(argv=None):
         tg0 = time.monotonic()
         summary["first_step_after_launch_s"] = round(tg0 - t0, 2)
         dlog("ctl", "first_step", None, "hook active; capping starts" + (" (reuse of stored caps)" if reuse else ""))
+        START = TOP
+        if FIX3:
+            # fix 3 (h5 start): sustained clock at 100 % from busy samples for 1.5 s after the first step, then start at 0.90 x sustained
+            sustained = None
+            while proc.poll() is None and not stop["sig"]:
+                time.sleep(0.1)
+                with gpu.lock:
+                    busy = [r[2] for r in gpu.rows if r[0] >= tg0 and r[3] >= SUSTAINED_UTIL]
+                if time.monotonic() - tg0 >= SUSTAINED_MEASURE_S and len(busy) >= 10:
+                    sustained = int(st.median(busy)); break
+                if time.monotonic() - tg0 > 30:
+                    break
+            sustained = sustained or gpu.sm_max
+            START = nearest_gear(START_PRIOR * sustained)
+            summary.update(sustained_mhz=sustained, start_target_mhz=round(START_PRIOR * sustained, 1), start_gear=START, start_pct=pct(START))
+            dlog("ctl", "sustained", START, f"fix 3: sustained {sustained} MHz, start gear {pct(START)} % ({mhz(START)} MHz) = nearest to {START_PRIOR} x sustained")
         S["last_switch"] = tg0          # G2/G7: the first 0.3 s after the first step are not measured
         idx = 0
         wave_on = False; wave_t0 = 0.0; last_pf_t = -1e9
@@ -442,13 +477,20 @@ def main(argv=None):
                        gear=g, mhz=mhz(g), pct=pct(g), dt_s=round(tr["dt"], 4), energy_j=round(tr["E"], 3), tokens=tr["tok"],
                        steps=tr["n"], running_min=tr["rmin"], running_max=tr["rmax"], window=tr["win"], period_s=tr["T"], period_err=tr["T_err"],
                        running_mean=round(tr["rsum"] / max(tr["n"], 1), 2), wall_s=round(t_end - tr["t0"], 3))
-            score = (tr["E"] / tr["tok"]) * (tr["dt"] / tr["tok"])
-            row.update(j_per_tok=tr["E"] / tr["tok"], s_per_tok=tr["dt"] / tr["tok"], edp_per_tok=score, accepted=True, reason="")   # G4 (discard on min/max inside the trial) removed, Deniz t426
+            jpt = tr["E"] / tr["tok"]; spt = tr["dt"] / tr["tok"]
+            row.update(j_per_tok=jpt, s_per_tok=spt, edp_per_tok=jpt * spt, accepted=True, reason="")   # G4 (discard on min/max inside the trial) removed, Deniz t426
+            if FIX2 and tr["n"] > 0:     # fix 2: EDP per scheduler step
+                js = tr["E"] / tr["n"]; ss = tr["dt"] / tr["n"]
+                row.update(j_per_step=js, s_per_step=ss, edp_per_step=js * ss)
+                score, e_fit, t_fit = js * ss, js, ss
+            else:
+                score, e_fit, t_fit = jpt * spt, jpt, spt
             C.trials.append(row)
             if g == TOP:
                 C.reward_default = score
-            dlog(C.name, "trial", g, f"EDP/token {score:.6g} (J/tok {row['j_per_tok']:.5g}, s/tok {row['s_per_tok']:.5g}, {tr['tok']} tok, run {row['running_mean']} [{tr['rmin']}..{tr['rmax']}], window {tr['dt']:.2f} s {tr['win']})")
-            C.search.report(g, score, row["j_per_tok"], row["s_per_tok"])
+            unit = "step" if (FIX2 and tr["n"] > 0) else "token"
+            dlog(C.name, "trial", g, f"EDP/{unit} {score:.6g} (J/tok {row['j_per_tok']:.5g}, s/tok {row['s_per_tok']:.5g}, {tr['tok']} tok, {tr['n']} steps, run {row['running_mean']} [{tr['rmin']}..{tr['rmax']}], window {tr['dt']:.2f} s {tr['win']})")
+            C.search.report(g, score, e_fit, t_fit)
             if C.search.done:
                 finish_search(C, t_end)
 
@@ -499,7 +541,7 @@ def main(argv=None):
                 elif wave_on and (t - last_pf_t) >= WAVE_GAP:
                     wave_on = False; waves.append(round(max(last_pf_end, last_pf_t) - wave_t0, 3))
                     if Fp.mode == "follow" and len(waves) >= PF_MIN_WAVES and st.median(waves) > PF_WAVE_MIN_S:
-                        start_search(Fp, "initial", TOP, t, f"median prefill wave {st.median(waves):.2f} s > {PF_WAVE_MIN_S} s over {len(waves)} waves (Q9)")
+                        start_search(Fp, "initial", START, t, f"median prefill wave {st.median(waves):.2f} s > {PF_WAVE_MIN_S} s over {len(waves)} waves (Q9)")
                 if not (0 < dt < 2.0) or s2[1] != seq + 1:
                     continue
                 C = Fp if is_pf else Dc
@@ -513,7 +555,7 @@ def main(argv=None):
                         C.mode = "follow"
                         dlog(C.name, "follow_decode", None, f"prefill follows the decode cap until the median prefill wave > {PF_WAVE_MIN_S} s (Q9)")
                     else:
-                        start_search(C, "initial", TOP, t, "first step of this phase")
+                        start_search(C, "initial", START, t, "first step of this phase")
                 if C.mode in ("reuse", "follow"):
                     continue
                 g = want(C)

@@ -23,9 +23,13 @@ case "$SERVER" in
   *) echo "bad server (des02 | apl21 | apl10)"; exit 2 ;;
 esac
 [ "$MODE" = sanity ] && ROOT=$ROOT/sanity
+BASE_ROOT=$ROOT
+# GS_VARIANTS (optional, Deniz t450u): space-separated list from "v3 f1 f2 f3 f12"; each variant runs the whole arm list in
+# $BASE_ROOT/<variant>/ with GS_VARIANT exported to the controller. Empty = one pass, v3 behaviour, logs directly in $BASE_ROOT.
+VARIANTS="${GS_VARIANTS:-}"
 mkdir -p "$ROOT"; STATUS="$ROOT/campaign_status.txt"
 exec > >(tee -a "$ROOT/campaign.log") 2>&1
-echo "gs campaign $SERVER $MODE models=$MODELS start $(date -Is) max=$MAXMHZ"
+echo "gs campaign $SERVER $MODE models=$MODELS variants=[${VARIANTS:-v3}] start $(date -Is) max=$MAXMHZ"
 if [ "$SERVER" = des02 ]; then
 python3 - << "PY"
 from pathlib import Path
@@ -78,13 +82,18 @@ run_one() {  # dataset batch out_tokens name
   build_cmd "$ds" "$b" "$o" "$out"
   printf '%q ' "${CMD[@]}" > "$out/cmd.txt"; echo >> "$out/cmd.txt"
   reset_gpu > "$out/gpu_before.txt"
-  echo "START gs $MODEL $name $(date -Is)" | tee -a "$STATUS"
-  ( export PYTHONPATH=/code/snap_gs${PYTHONPATH:+:$PYTHONPATH}; python -u -m flydvfs_gs --out "$out" --max-mhz "$MAXMHZ" --shape "$shape" --memory "$ROOT/gs_memory.json" -- "${CMD[@]}" ) > "$out/run.log" 2>&1 || rc=$?
+  echo "START gs ${VARIANT:-v3} $MODEL $name $(date -Is)" | tee -a "$STATUS"
+  ( export PYTHONPATH=/code/snap_gs${PYTHONPATH:+:$PYTHONPATH} GS_VARIANT="${VARIANT:-v3}"; python -u -m flydvfs_gs --out "$out" --max-mhz "$MAXMHZ" --shape "$shape" --memory "$ROOT/gs_memory.json" -- "${CMD[@]}" ) > "$out/run.log" 2>&1 || rc=$?
   reset_gpu > "$out/gpu_after.txt"
   local sm=$(python3 -c "import json;d=json.load(open('$out/gs_summary.json'));p=d['phases'];f=lambda n:'%s %s%%/%sMHz %str %ss'%(p[n]['state'],p[n]['best_measured_pct'],p[n]['best_measured_mhz'],p[n]['n_trials'],p[n]['n_searches']);print('dec=%s pf=%s reuse=%s sw=%s gen=%ss/%sJ'%(f('decode'),f('prefill'),d.get('reuse'),d.get('switches'),d.get('gen_window_s'),d.get('gen_window_energy_j')))" 2>/dev/null)
-  echo "END gs $MODEL $name exit=$rc $sm $(date -Is)" | tee -a "$STATUS"; fix_owner
+  echo "END gs ${VARIANT:-v3} $MODEL $name exit=$rc $sm $(date -Is)" | tee -a "$STATUS"; fix_owner
   sleep 10   # rest: GPU idle between executions
 }
+for VARIANT in ${VARIANTS:-v3}; do
+case "$VARIANT" in v3|f1|f2|f3|f12) ;; *) echo "bad variant $VARIANT" | tee -a "$STATUS"; continue ;; esac
+if [ -n "$VARIANTS" ]; then ROOT=$BASE_ROOT/$VARIANT; mkdir -p "$ROOT"; fi
+export GS_VARIANT=$VARIANT
+echo "VARIANT $VARIANT start root=$ROOT $(date -Is)" | tee -a "$STATUS"
 for MODEL in $MODELS; do
 if { [ "$SERVER" = apl21 ] || [ "$SERVER" = apl10 ]; } && [ ! -d "$SRC/TokenPowerBench/Qwen3.5-$MODEL" ]; then echo "SKIP model $MODEL: no $SRC/TokenPowerBench/Qwen3.5-$MODEL" | tee -a "$STATUS"; continue; fi
 if [ "$MODE" = sanity ]; then
@@ -105,6 +114,8 @@ else
   done
   for ds in alpaca longbench; do run_one $ds 256 2000 ${ds}_b256_o2000; done
 fi
+done
+echo "VARIANT $VARIANT end $(date -Is)" | tee -a "$STATUS"
 done
 echo "gs campaign $SERVER $MODE end $(date -Is)" | tee -a "$STATUS"
 exit

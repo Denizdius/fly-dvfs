@@ -25,7 +25,7 @@ docker rm "$NAME" >/dev/null 2>&1
 source "$HOME/fly-dvfs-grokbot/scripts/grokbot/snapshot_campaign.sh"
 CAM=$(snapshot_campaign scripts/gs/campaign_gs.sh "$NAME") || { echo "snapshot failed, not launching"; exit 5; }
 docker run -d --name "$NAME" --gpus all --privileged --ipc=host -e HOST_UID=$(id -u):$(id -g) "${XENV[@]}" \
-  -e GS_LOG_VERSION=${GS_LOG_VERSION:-v2} -v my_volume:/data -v $HOME/fly-dvfs-grokbot:/code "$IMG" \
+  -e GS_LOG_VERSION=${GS_LOG_VERSION:-v2} -e GS_VARIANTS="${GS_VARIANTS:-}" -v my_volume:/data -v $HOME/fly-dvfs-grokbot:/code "$IMG" \
   bash -lc "bash $CAM $SERVER $MODE \"$MODELS\"; $TAILCMD"
 echo "campaign snapshot: $CAM"
 echo "launched $NAME on $SERVER ($IMG, $MODE) $(date -Is)"

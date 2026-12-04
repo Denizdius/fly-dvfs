@@ -96,7 +96,7 @@ def smooth_select(E, T):
     return int(grid[k]), dict(smooth_edp=float(edp[k]), range=[int(grid[0]), int(grid[-1])], coef_e=f_e.coeffs.tolist(), coef_t=f_t.coeffs.tolist())
 
 
-def local_search(start, floor, radius, R, reward_default, log, ET=None):
+def local_search(start, floor, radius, R, reward_default, log, ET=None, extra_probe=0):
     """Generator. Yields a gear index that must be measured; the caller stores the reward in R[idx] and resumes.
     start: start gear index (pred); floor: lowest allowed gear index (GPOEO tmpGearBegin);
     R: dict gear -> reward (EDP per token), fresh for every search (GPOEO resets its arrays at RESTART, L1263-1276);
@@ -104,6 +104,7 @@ def local_search(start, floor, radius, R, reward_default, log, ET=None):
     reward_default: callable returning the denominator of the 0.75 rule, or None -> rule inactive (see LOW_STOP); log: list that receives the search events.
     Returns (via StopIteration.value) the selected gear: GPOEO's smoothed argmin (R2), else the argmin of the measured rewards."""
     pred = start
+    probe_left = extra_probe                          # fix 1: extra walk steps allowed after 'not better than pred' (0 = GPOEO)
     if pred not in R:
         log.append(("measure", "start", pred))
         yield pred
@@ -117,6 +118,10 @@ def local_search(start, floor, radius, R, reward_default, log, ET=None):
             log.append(("measure", "walk", gear_low))
             yield gear_low
         if gear_low <= floor or not is_better(R[gear_low], R[pred]):          # L1470
+            if gear_low > floor and probe_left > 0:                           # fix 1 (Deniz approved, t450u): one extra walk step
+                probe_left -= 1
+                log.append(("extra_probe", gear_low, pred))
+                continue
             low_done = True
             log.append(("walk_end", gear_low, pred, "floor" if gear_low <= floor else "not better than pred"))
             break
@@ -178,17 +183,18 @@ def local_search(start, floor, radius, R, reward_default, log, ET=None):
 
 class Search:
     """Event-driven wrapper: want() -> gear index to measure (or None when finished), report(idx, reward)."""
-    def __init__(self, start, floor, radius, reward_default=None, smooth=True):
+    def __init__(self, start, floor, radius, reward_default=None, smooth=True, extra_probe=0):
         self.R = {}; self.ET = {} if smooth else None; self.log = []; self.start = start; self.floor = floor; self.radius = radius
         self.reward_default = reward_default      # None -> 0.75 rule inactive; a number -> rule active with that denominator
         self.gen = None; self.pending = None; self.result = None
+        self.extra_probe = extra_probe            # fix 1 (0 = GPOEO walk stop rule)
 
     def want(self):
         if self.result is not None:
             return None
         if self.pending is None:
             if self.gen is None:
-                self.gen = local_search(self.start, self.floor, self.radius, self.R, lambda: self.reward_default, self.log, self.ET)
+                self.gen = local_search(self.start, self.floor, self.radius, self.R, lambda: self.reward_default, self.log, self.ET, self.extra_probe)
             try:
                 self.pending = next(self.gen)
             except StopIteration as e:
