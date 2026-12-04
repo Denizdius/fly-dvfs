@@ -2,10 +2,10 @@
 started by `python -m flydvfs` when FLYDVFS_HOOK_SOCK is set. Patches
 vllm.v1.core.sched.scheduler.Scheduler.schedule (it runs in the EngineCore process, where the
 SchedulerOutput of every step is known before the forward pass is launched). For every step with
-tokens it sends one 40-byte datagram to the controller's UNIX socket, non-blocking; when the
+tokens it sends one 44-byte datagram to the controller's UNIX socket, non-blocking; when the
 socket is full or missing the message is dropped (the engine never waits).
 Message: <dQIIIQ = t_monotonic, seq, total_scheduled_tokens, decode_seqs (reqs with 1 token),
-n_reqs, ctx_sum (sum over reqs of computed + scheduled tokens); h2: + n_waiting, n_running (<dQIIIQII, 48 bytes)."""
+n_reqs, ctx_sum (sum over reqs of computed + scheduled tokens); h2: + n_waiting, n_running (<dQIIIQII, 44 bytes)."""
 import os
 import sys
 

@@ -111,6 +111,17 @@ def detect_period(t_axis, x):
     return T, err(T)
 
 
+def code_provenance():
+    """Which controller code ran (review #1): repo commit (+dirty) passed by the launcher, the package path, and a sha256 over
+    the package's .py files, so two runs of one campaign can be checked for identical code."""
+    import hashlib
+    pkg = Path(__file__).resolve().parent
+    h = hashlib.sha256()
+    for f in sorted(pkg.rglob("*.py")):
+        h.update(str(f.relative_to(pkg)).encode()); h.update(f.read_bytes())
+    return dict(repo_commit=os.environ.get("GS_REPO_COMMIT") or None, package=str(pkg), sha256_py=h.hexdigest())
+
+
 class Hook:
     """Receives scheduler-step datagrams; keeps every step (t, seq, tot, dec, nreq, ctx, nw, nr)."""
     def __init__(self, path, out, level_at):
@@ -253,12 +264,24 @@ class Gpu:
         self.locked = mhz
 
     def reset(self):
+        """Unlock the SM clock. A failure is printed and kept in reset_error (review #8), not swallowed."""
+        self.reset_error = None
         try:
             with self.lock:
                 N.nvmlDeviceResetGpuLockedClocks(self.h)
-        except N.NVMLError:
-            pass
-        self.locked = None
+            self.locked = None
+        except N.NVMLError as e:
+            self.reset_error = str(e)
+            print(f"[gs] clock reset failed: {e}", file=sys.stderr, flush=True)
+
+    def applied_clocks(self):
+        """Read-back after a reset: current SM clock and the max SM clock NVML reports (review #8)."""
+        try:
+            with self.lock:
+                return dict(sm_mhz=N.nvmlDeviceGetClockInfo(self.h, N.NVML_CLOCK_SM),
+                            sm_max_mhz=N.nvmlDeviceGetMaxClockInfo(self.h, N.NVML_CLOCK_SM), reset_error=self.reset_error)
+        except N.NVMLError as e:
+            return dict(read_error=str(e), reset_error=self.reset_error)
 
     def close(self):
         self.stop.set()
@@ -301,7 +324,7 @@ def main(argv=None):
     FIX1 = variant in ("f1", "f12")
     FIX2 = variant in ("f2", "f12")
     FIX3 = variant == "f3"
-    cmd = [c for c in a.command if c != "--"]
+    cmd = a.command[1:] if a.command[:1] == ["--"] else list(a.command)   # only the leading separator (review #14)
     out = a.out
     out.mkdir(parents=True, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="gs-")
@@ -310,7 +333,10 @@ def main(argv=None):
     gpu.reset()
     REF = a.max_mhz or gpu.sm_max
     # ---- gear grid: GPOEO gears = every supported SM clock (paper 5.1.1; PowerManager.cpp L23-25, L89) ----
-    card = [c for c in gpu.supported if c <= REF] or list(range(210, REF + 1, 15))
+    card = [c for c in gpu.supported if c <= REF]
+    if not card:   # review #15: never invent clocks (master's rule); fail instead of a made-up 15 MHz grid
+        print("[gs] NVML lists no supported SM clocks <= the reference; refusing to invent a gear grid", file=sys.stderr)
+        gpu.close(); return 2
     n_card = len(card)
     gears = [c for c in card if c >= FLOOR_PCT / 100 * REF - 1e-9 and c < REF] + [REF]   # last gear = 100 % (unlocked)
     TOP = len(gears) - 1
@@ -435,7 +461,8 @@ def main(argv=None):
                    gpu=N.nvmlDeviceGetName(gpu.h), sm_max_nvml=gpu.sm_max, max_ref_mhz=REF, n_card_gears=n_card,
                    radius_gears=RADIUS, gears_mhz=gears, gears_pct=[pct(i) for i in range(len(gears))],
                    power_limit_w=N.nvmlDeviceGetEnforcedPowerLimit(gpu.h) / 1000, command=cmd, shape=a.shape,
-                   memory_file=str(a.memory) if a.memory else None, memory_entry=prev, reuse=reuse)
+                   memory_file=str(a.memory) if a.memory else None, memory_entry=prev, reuse=reuse,
+                   code=code_provenance())
     tg0 = time.monotonic()
     waves = []
     try:
@@ -647,7 +674,7 @@ def main(argv=None):
                        n_waves=len(waves), median_wave_s=st.median(waves) if waves else None,
                        gear_time_share={f"{pct(k)}% ({mhz(k)} MHz)": round(v / tot_t, 4) for k, v in sorted(S["gear_time"].items())},
                        hook_msgs=hook.n, hook_missing=hook.last_seq - hook.n,
-                       wall_s=round(time.monotonic() - t0, 2), lock_after_reset=gpu.locked, **gen)
+                       wall_s=round(time.monotonic() - t0, 2), lock_after_reset=gpu.locked, clocks_after_reset=gpu.applied_clocks(), **gen)
         (out / "gs_summary.json").write_text(json.dumps(summary, indent=1, default=str))
         # ---- G6: store this run's caps for the next run of the shape ----
         if a.memory and a.shape:
