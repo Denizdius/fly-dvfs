@@ -48,7 +48,8 @@ mkdir -p /root/.cache/tokenpowerbench/longbench
 set +u; source "$SRC/TokenPowerBench/.venv/bin/activate"; set -u
 export PYTHONUNBUFFERED=1 CUDA_VISIBLE_DEVICES=0 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 mkdir -p /data/fly-dvfs-grokbot/work; cd /data/fly-dvfs-grokbot/work
-PYTHONPATH=/code/snap_gs python -c 'import flydvfs_gs.golden, pynvml; print("gs at", flydvfs_gs.golden.__file__)' || { echo "FATAL: flydvfs_gs not importable"; exit 2; }
+GS_CODE_DIR="${GS_CODE_DIR:-/code/snap_gs}"   # launcher passes the per-run read-only copy (review #1)
+PYTHONPATH=$GS_CODE_DIR python -c 'import flydvfs_gs.golden, pynvml; print("gs at", flydvfs_gs.golden.__file__)' || { echo "FATAL: flydvfs_gs not importable"; exit 2; }
 DEFAULT_W=$(nvidia-smi $GI --query-gpu=power.default_limit --format=csv,noheader,nounits | awk '{printf "%d", $1 + 0.5}')
 # Deniz 2026-12-04: the H100 NVL on apl10 runs at 400 W. Its vBIOS default (310 W) is not used; nvidia-persistenced is masked
 # on apl10, so the limit falls back to 310 W on reboot/driver reload: set it, with persistence, before and after every run.
@@ -94,7 +95,7 @@ run_one() {  # dataset batch out_tokens name
   reset_gpu > "$out/gpu_before.txt"
   power_ok || { echo "ABORT: power limit not ${POWER_W} W before $name" | tee -a "$STATUS"; exit 3; }
   echo "START gs ${VARIANT:-v3} $MODEL $name $(date -Is)" | tee -a "$STATUS"
-  ( export PYTHONPATH=/code/snap_gs${PYTHONPATH:+:$PYTHONPATH} GS_VARIANT="${VARIANT:-v3}"; python -u -m flydvfs_gs --out "$out" --max-mhz "$MAXMHZ" --shape "$shape" --memory "$ROOT/gs_memory.json" -- "${CMD[@]}" ) > "$out/run.log" 2>&1 || rc=$?
+  ( export PYTHONPATH=$GS_CODE_DIR${PYTHONPATH:+:$PYTHONPATH} GS_VARIANT="${VARIANT:-v3}"; python -u -m flydvfs_gs --out "$out" --max-mhz "$MAXMHZ" --shape "$shape" --memory "$ROOT/gs_memory.json" -- "${CMD[@]}" ) > "$out/run.log" 2>&1 || rc=$?
   reset_gpu > "$out/gpu_after.txt"
   local sm=$(python3 -c "import json;d=json.load(open('$out/gs_summary.json'));p=d['phases'];f=lambda n:'%s %s%%/%sMHz %str %ss'%(p[n]['state'],p[n]['best_measured_pct'],p[n]['best_measured_mhz'],p[n]['n_trials'],p[n]['n_searches']);print('dec=%s pf=%s reuse=%s sw=%s gen=%ss/%sJ'%(f('decode'),f('prefill'),d.get('reuse'),d.get('switches'),d.get('gen_window_s'),d.get('gen_window_energy_j')))" 2>/dev/null)
   echo "END gs ${VARIANT:-v3} $MODEL $name exit=$rc $sm $(date -Is)" | tee -a "$STATUS"; fix_owner

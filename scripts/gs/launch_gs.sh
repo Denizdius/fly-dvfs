@@ -24,8 +24,16 @@ docker rm "$NAME" >/dev/null 2>&1
 # MIDRUN_EDIT_GUARD: run a per-run read-only copy of the campaign script (see scripts/grokbot/snapshot_campaign.sh)
 source "$HOME/fly-dvfs-grokbot/scripts/grokbot/snapshot_campaign.sh"
 CAM=$(snapshot_campaign scripts/gs/campaign_gs.sh "$NAME") || { echo "snapshot failed, not launching"; exit 5; }
+# The controller package is frozen too: a per-run read-only copy of snap_gs next to the campaign snapshot, so edits to
+# snap_gs during a campaign cannot change the code that later arms import (review #1). Repo commit + dirty flag go to the run.
+CODE_REL="campaign_snapshots/$NAME/$(basename "$CAM" .sh)_snap_gs"
+( cd "$HOME/fly-dvfs-grokbot" && cp -r snap_gs "$CODE_REL" && find "$CODE_REL" -name __pycache__ -prune -exec rm -rf {} + && chmod -R a-w "$CODE_REL" ) \
+  || { echo "controller snapshot failed, not launching"; exit 5; }
+REPO_COMMIT=$(cd "$HOME/fly-dvfs-grokbot" && git rev-parse HEAD 2>/dev/null)
+[ -n "$(cd "$HOME/fly-dvfs-grokbot" && git status --porcelain --untracked-files=no -- snap_gs scripts/gs 2>/dev/null)" ] && REPO_COMMIT="$REPO_COMMIT+dirty"
 docker run -d --name "$NAME" --gpus all --privileged --ipc=host -e HOST_UID=$(id -u):$(id -g) "${XENV[@]}" \
-  -e GS_LOG_VERSION=${GS_LOG_VERSION:-v2} -e GS_VARIANTS="${GS_VARIANTS:-}" -v my_volume:/data -v $HOME/fly-dvfs-grokbot:/code "$IMG" \
+  -e GS_LOG_VERSION=${GS_LOG_VERSION:-v2} -e GS_VARIANTS="${GS_VARIANTS:-}" -e GS_CODE_DIR="/code/$CODE_REL" -e GS_REPO_COMMIT="$REPO_COMMIT" -v my_volume:/data -v $HOME/fly-dvfs-grokbot:/code "$IMG" \
   bash -lc "bash $CAM $SERVER $MODE \"$MODELS\"; $TAILCMD"
 echo "campaign snapshot: $CAM"
+echo "controller snapshot: /code/$CODE_REL (repo $REPO_COMMIT)"
 echo "launched $NAME on $SERVER ($IMG, $MODE) $(date -Is)"
