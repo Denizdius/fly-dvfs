@@ -67,16 +67,27 @@ PF_MIN_WAVES = 3        # Q9 detail (ours): the median is taken over >= 3 comple
 #   f2  trial score = EDP per scheduler step (E/steps x t/steps), as h5 decode, instead of EDP per token
 #   f3  initial searches start at the gear nearest 0.90 x sustained clock (h5 prior), instead of the top gear (R1)
 #   f12 = f1 + f2
+#   f13  = f1 + f3 (start at 0.90 x sustained, one extra downward walk step)
+#   f135 = f13 + upward probe (code review #5, ours): after the start trial, one trial a radius higher (capped at 100 %); if it
+#          is better (compute-bound load) the walk goes up while better, else that gear tops the bracket. Applies to initial
+#          searches and local restarts. f135 also turns on code review #6 (relative period refinement grid) and #7 (settle
+#          check against the switch in force at the step). Deniz approved building and testing it offline, 2026-12-05.
+#   f13all = f135 + code review #3 noise floor (walk stops only when the lower gear is > NOISE_TIE worse; the upward probe moves
+#          only when > NOISE_TIE better) + #4 drift monitor reset (min/max over the last DRIFT_KEEP windows only, and windows
+#          with the running count < DRIFT_LOAD_MIN x the hold's first window are not used, so a draining batch is no drift)
 #   selected by --variant or by the environment variable GS_VARIANT (CLI wins); "" / v3 = v3 behaviour unchanged
 START_PRIOR = 0.90          # fix 3: fraction of the sustained clock (h5 prior, h5 __main__.py P["prior"])
 SUSTAINED_MEASURE_S = 1.5   # fix 3: sustained clock measured for 1.5 s after the first hook step (h5 measure_s)
 SUSTAINED_UTIL = 60         # fix 3: busy samples = GPU util >= 60 % (h5)
-VARIANTS = ("v3", "f1", "f2", "f3", "f12")
+NOISE_TIE = 0.03            # f13all (#3): tie band, about the 5 s trial noise seen on des02/apl21 (fixed, ours)
+DRIFT_KEEP = 6              # f13all (#4): drift min/max over the last 6 monitor windows (30 s)
+DRIFT_LOAD_MIN = 0.5        # f13all (#4): skip windows whose running count fell below half of the first hold window
+VARIANTS = ("v3", "f1", "f2", "f3", "f12", "f13", "f135", "f13all")
 FMT = struct.Struct("<dQIIIQII")
 HOOK_DIR = str(Path(__file__).resolve().parent / "hook")
 
 
-def detect_period(t_axis, x):
+def detect_period(t_axis, x, relative_grid=False):
     """Load period of the running count (ours; the idea is GPOEO's period detection, Algorithm 1 / PyEPOpt.py L791-843, applied to
     the running count instead of the power trace). t_axis: seconds on the phase's own time axis (increasing); x: values.
     FFT peaks >= 0.6 of the largest peak with periods in [PERIOD_MIN_S, PERIOD_MAX_S]; the candidate whose adjacent sub-curves
@@ -106,7 +117,10 @@ def detect_period(t_axis, x):
     best = min(cands, key=err)
     if err(best) >= 9.0:
         return None, None
-    T = min(np.arange(best * 0.9, best * 1.1 + 1e-9, 0.1), key=err)
+    if relative_grid:   # code review #6 (f135): 21 relative steps over +-10 % plus the candidate; ties go to the one closest to best
+        T = min([best] + list(np.linspace(best * 0.9, best * 1.1, 21)), key=lambda c: (round(err(c), 12), abs(c - best)))
+    else:               # v3: absolute 0.1 s grid (skips best, biases short periods, e.g. 0.6 s -> 0.64 s)
+        T = min(np.arange(best * 0.9, best * 1.1 + 1e-9, 0.1), key=err)
     T = min(max(float(T), PERIOD_MIN_S), PERIOD_MAX_S)   # the +-10 % refinement stays inside [PERIOD_MIN_S, PERIOD_MAX_S] (Deniz t440u, fix 6)
     return T, err(T)
 
@@ -321,9 +335,13 @@ def main(argv=None):
         variant = "v3"
     if variant not in VARIANTS:
         print(f"[gs] unknown variant {variant!r}; allowed: {VARIANTS}", file=sys.stderr); return 2
-    FIX1 = variant in ("f1", "f12")
+    FIX1 = variant in ("f1", "f12", "f13", "f135", "f13all")
     FIX2 = variant in ("f2", "f12")
-    FIX3 = variant == "f3"
+    FIX3 = variant in ("f3", "f13", "f135", "f13all")
+    UP_PROBE = variant in ("f135", "f13all")      # code review #5: upward probe
+    REVIEW67 = variant in ("f135", "f13all")      # code review #6 (period grid) and #7 (settle check per step)
+    NOISE = variant == "f13all"                   # code review #3: noise floor
+    DRIFT_FIX = variant == "f13all"               # code review #4: drift monitor window + load gate
     cmd = a.command[1:] if a.command[:1] == ["--"] else list(a.command)   # only the leading separator (review #14)
     out = a.out
     out.mkdir(parents=True, exist_ok=True)
@@ -343,7 +361,7 @@ def main(argv=None):
     RADIUS = radius_for(n_card)
     pct = lambda g: round(100.0 * gears[g] / REF, 2)
     mhz = lambda g: gears[g]
-    S = dict(gear=TOP, hist=[(0.0, TOP)], switches=0, last_switch=-1e9, follow=None, follow_s=[], gear_time={}, t_first=None)
+    S = dict(gear=TOP, hist=[(0.0, TOP)], switches=0, last_switch=-1e9, first_step_t=-1e9, follow=None, follow_s=[], gear_time={}, t_first=None)
 
     def gear_at(t):
         h = S["hist"]
@@ -351,6 +369,14 @@ def main(argv=None):
             if h[i][0] <= t:
                 return h[i][1]
         return TOP
+
+    def settled(t, dt):
+        """G2 per step (code review #7, f135): the switch in force at t is >= SETTLE_S old and no switch happens inside [t, t + dt].
+        (v3 checks the LATEST switch, so a switch made after t, e.g. at a prefill wave, drops valid steps.)"""
+        h = S["hist"]
+        i = bisect.bisect_right([x[0] for x in h], t) - 1
+        t_sw = max(h[i][0] if i >= 0 else -1e9, S["first_step_t"])
+        return t - t_sw >= SETTLE_S and not (i + 1 < len(h) and h[i + 1][0] <= t + dt)
     hook = Hook(sock, out, lambda t: pct(gear_at(t)))
     log = open(out / "gs_decisions.csv", "w", newline="")
     lw = csv.writer(log)
@@ -404,7 +430,8 @@ def main(argv=None):
 
     def start_search(C, kind, start, now, why=""):
         dflt = None    # Deniz Q1: GPOEO's 0.75 rule (PyEPOpt.py L1489) is inactive (see golden.LOW_STOP)
-        C.search = Search(start=start, floor=0, radius=RADIUS, reward_default=dflt, extra_probe=1 if FIX1 else 0)
+        C.search = Search(start=start, floor=0, radius=RADIUS, reward_default=dflt, extra_probe=1 if FIX1 else 0,
+                          ceil=TOP if UP_PROBE else None, tie=NOISE_TIE if NOISE else 0.0)
         C.mode = "search"; C.trial = None; C.mon = None; C.dq = {}
         C.search_info = dict(id=len(C.searches) + 1, kind=kind, why=why, start_gear=start, start_mhz=mhz(start), start_pct=pct(start),
                              radius_gears=RADIUS, t_start=round(now - t0, 3), reward_default_given=dflt)
@@ -489,6 +516,7 @@ def main(argv=None):
             summary.update(sustained_mhz=sustained, start_target_mhz=round(START_PRIOR * sustained, 1), start_gear=START, start_pct=pct(START))
             dlog("ctl", "sustained", START, f"fix 3: sustained {sustained} MHz, start gear {pct(START)} % ({mhz(START)} MHz) = nearest to {START_PRIOR} x sustained")
         S["last_switch"] = tg0          # G2/G7: the first 0.3 s after the first step are not measured
+        S["first_step_t"] = tg0
         idx = 0
         wave_on = False; wave_t0 = 0.0; last_pf_t = -1e9
         last_tick = time.monotonic()
@@ -525,7 +553,19 @@ def main(argv=None):
             m = C.mon; C.mon = None
             vals = dict(power_w=m["E"] / m["dt"], tok_per_s=m["tok"] / m["dt"], running=m["rsum"] / max(m["n"], 1))
             fl = {}
+            if DRIFT_FIX:   # code review #4: sliding min/max over the last DRIFT_KEEP windows; a draining batch is not drift
+                C.dq.setdefault("_run0", vals["running"])
+                if vals["running"] < DRIFT_LOAD_MIN * C.dq["_run0"]:
+                    C.monitor.append(dict(t_rel=round(t_end - t0, 3), gear=C.held, skipped="draining", **{k: round(v, 4) for k, v in vals.items()}))
+                    return
+                hist = C.dq.setdefault("_hist", []); hist.append(vals); del hist[:-DRIFT_KEEP]
+                for k in vals:
+                    lo, hi = min(h[k] for h in hist), max(h[k] for h in hist)
+                    mean = (lo + hi) / 2
+                    fl[k] = abs(hi - lo) / mean if mean > 0 else 0.0
             for k, v in vals.items():
+                if DRIFT_FIX:
+                    break
                 lo, hi = C.dq.get(k, (v, v))
                 lo, hi = min(lo, v), max(hi, v); C.dq[k] = (lo, hi)
                 mean = (lo + hi) / 2
@@ -586,7 +626,7 @@ def main(argv=None):
                 if C.mode in ("reuse", "follow"):
                     continue
                 g = want(C)
-                if gear_at(t) != g or (t - S["last_switch"]) < SETTLE_S:
+                if gear_at(t) != g or not (settled(t, dt) if REVIEW67 else (t - S["last_switch"]) >= SETTLE_S):
                     continue
                 e0 = gpu.energy_at(t); e1 = gpu.energy_at(t + dt)
                 if e0 is None or e1 is None:
@@ -611,7 +651,7 @@ def main(argv=None):
                         # the next whole number of periods (>= TRIAL_S). No period (< PERIOD_MAX_S) found: fixed TRIAL_S.
                         acc["looked"] = True
                         k0 = bisect.bisect_left(C.rs_t, C.rs_t[-1] - PERIOD_HIST_S)
-                        T, terr = detect_period(C.rs_t[k0:], C.rs_x[k0:])
+                        T, terr = detect_period(C.rs_t[k0:], C.rs_x[k0:], relative_grid=REVIEW67)
                         if T is not None:
                             acc["T"] = round(T, 3); acc["T_err"] = round(terr, 4)
                             acc["target"] = math.ceil(TRIAL_S / T - 1e-9) * T; acc["win"] = "periods"

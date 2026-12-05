@@ -96,12 +96,18 @@ def smooth_select(E, T):
     return int(grid[k]), dict(smooth_edp=float(edp[k]), range=[int(grid[0]), int(grid[-1])], coef_e=f_e.coeffs.tolist(), coef_t=f_t.coeffs.tolist())
 
 
-def local_search(start, floor, radius, R, reward_default, log, ET=None, extra_probe=0):
+def local_search(start, floor, radius, R, reward_default, log, ET=None, extra_probe=0, ceil=None, tie=0.0):
     """Generator. Yields a gear index that must be measured; the caller stores the reward in R[idx] and resumes.
     start: start gear index (pred); floor: lowest allowed gear index (GPOEO tmpGearBegin);
     R: dict gear -> reward (EDP per token), fresh for every search (GPOEO resets its arrays at RESTART, L1263-1276);
     ET: dict gear -> (energy per token, time per token) of the measured gears, or None (final = argmin of R);
     reward_default: callable returning the denominator of the 0.75 rule, or None -> rule inactive (see LOW_STOP); log: list that receives the search events.
+    ceil: None = GPOEO (Obj EDP: no upward walk). A gear index = upward probe (ours, f135 / code review #5): after the start
+          trial, measure one radius up (at most ceil); if it is better the load is compute-bound, so walk up while better and
+          bracket [last worse-or-start .. first not-better-or-ceil]; else keep that gear as the top of the bracket and walk down.
+    tie: 0 = GPOEO (strict <). > 0 = noise floor (ours, f13all / code review #3): the downward walk stops only when the lower gear
+          is clearly worse (reward > pred x (1 + tie)), and the upward probe moves only when the higher gear is clearly better
+          (reward < pred x (1 - tie)). The golden section and the final smoothing are unchanged.
     Returns (via StopIteration.value) the selected gear: GPOEO's smoothed argmin (R2), else the argmin of the measured rewards."""
     pred = start
     probe_left = extra_probe                          # fix 1: extra walk steps allowed after 'not better than pred' (0 = GPOEO)
@@ -112,12 +118,37 @@ def local_search(start, floor, radius, R, reward_default, log, ET=None, extra_pr
     gear_high, high_done, low_done = pred, True, False
     # (upward walk L1365-1425 is skipped because GearHighDone is True for Obj EDP)
     gear_low = pred                                   # L1431-1432
+    if ceil is not None and pred < ceil:              # ours (f135, code review #5): one upward probe; ceil None = GPOEO
+        g_up = int(min(ceil, pred + radius))
+        if g_up not in R:
+            log.append(("measure", "up_probe", g_up))
+            yield g_up
+        if R[g_up] < R[pred] * (1 - tie):             # higher clock is (clearly) better: compute-bound, walk up while better
+            gear_low = pred; pred = g_up
+            log.append(("up_move", pred, gear_low))
+            while pred < ceil:
+                g_up = int(min(ceil, pred + radius))
+                if g_up not in R:
+                    log.append(("measure", "up_walk", g_up))
+                    yield g_up
+                if R[g_up] < R[pred] * (1 - tie):
+                    gear_low = pred; pred = g_up
+                    log.append(("up_move", pred, gear_low))
+                else:
+                    break
+            gear_high = g_up if g_up > pred else pred
+            low_done = True                           # no downward walk: the gear below the start was already not better
+            log.append(("up_end", gear_low, pred, gear_high))
+        else:
+            gear_high = g_up                          # bracket top = the probed gear; the downward walk follows as usual
+            log.append(("up_end", gear_low, pred, gear_high, "not better than start"))
     while not low_done:                               # L1434
         gear_low = int(max(floor, gear_low - radius))  # L1436
         if gear_low not in R:                         # L1438 (arrayReward < 0)
             log.append(("measure", "walk", gear_low))
             yield gear_low
-        if gear_low <= floor or not is_better(R[gear_low], R[pred]):          # L1470
+        not_better = not is_better(R[gear_low], R[pred]) if tie <= 0 else R[gear_low] > R[pred] * (1 + tie)   # tie: noise floor (#3)
+        if gear_low <= floor or not_better:                                   # L1470
             if gear_low > floor and probe_left > 0:                           # fix 1 (Deniz approved, t450u): one extra walk step
                 probe_left -= 1
                 log.append(("extra_probe", gear_low, pred))
@@ -183,18 +214,20 @@ def local_search(start, floor, radius, R, reward_default, log, ET=None, extra_pr
 
 class Search:
     """Event-driven wrapper: want() -> gear index to measure (or None when finished), report(idx, reward)."""
-    def __init__(self, start, floor, radius, reward_default=None, smooth=True, extra_probe=0):
+    def __init__(self, start, floor, radius, reward_default=None, smooth=True, extra_probe=0, ceil=None, tie=0.0):
         self.R = {}; self.ET = {} if smooth else None; self.log = []; self.start = start; self.floor = floor; self.radius = radius
         self.reward_default = reward_default      # None -> 0.75 rule inactive; a number -> rule active with that denominator
         self.gen = None; self.pending = None; self.result = None
         self.extra_probe = extra_probe            # fix 1 (0 = GPOEO walk stop rule)
+        self.tie = tie                            # noise floor for walk/probe decisions (0 = GPOEO strict <)
+        self.ceil = ceil                          # f135 upward probe ceiling gear (None = GPOEO, no upward walk)
 
     def want(self):
         if self.result is not None:
             return None
         if self.pending is None:
             if self.gen is None:
-                self.gen = local_search(self.start, self.floor, self.radius, self.R, lambda: self.reward_default, self.log, self.ET, self.extra_probe)
+                self.gen = local_search(self.start, self.floor, self.radius, self.R, lambda: self.reward_default, self.log, self.ET, self.extra_probe, self.ceil, self.tie)
             try:
                 self.pending = next(self.gen)
             except StopIteration as e:
