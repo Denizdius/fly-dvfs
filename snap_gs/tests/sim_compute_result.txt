@@ -1,0 +1,61 @@
+SIMULATION ONLY (analytic load model, des02 grid, start f3 = 81.9 %), 100 seeds, sigma 3%
+
+static, optimum 75 %   (best single static cap 75 %: EDP -18.3 %)
+  variant   EDP % energy %  time % trials  held cap(s) per phase, restarts
+  v3         -0.0     -0.0     0.0      6  93  
+  f3        -17.8    -22.8     6.3      8  74  
+  f13       -17.8    -22.7     6.2      9  75  
+  f135      -17.4    -22.7     6.8     11  74  
+  f13all    -17.4    -22.7     6.8     11  74  
+  f3+tput   -17.8    -22.8     6.3      8  74  
+  f135+tput   -17.4    -22.7     6.8     11  74  
+
+static, optimum 85 %   (best single static cap 85 %: EDP -2.2 %)
+  variant   EDP % energy %  time % trials  held cap(s) per phase, restarts
+  v3         -0.0     -0.0     0.0      6  94  
+  f3         -1.5    -11.7    11.7      6  80  
+  f13        -1.4    -10.9    10.8      8  82  
+  f135       -1.6     -8.4     7.2      9  84  
+  f13all     -1.5     -8.9     7.9     10  84  
+  f3+tput    -1.5    -11.7    11.7      6  80  
+  f135+tput    -1.6     -8.4     7.2      9  84  
+
+static, optimum 90 %   (best single static cap 90 %: EDP -0.0 %)
+  variant   EDP % energy %  time % trials  held cap(s) per phase, restarts
+  v3         -0.0     -0.0     0.0      6  95  
+  f3          1.5    -10.5    13.3      6  80  
+  f13         1.6     -9.8    12.6      8  82  
+  f135        0.2     -4.5     4.9      8  87  
+  f13all      0.8     -4.6     5.4      9  87  
+  f3+tput     1.5    -10.5    13.3      6  80  
+  f135+tput     0.2     -4.5     4.9      8  87  
+
+static, optimum 91 %   (best single static cap 91 %: EDP -0.0 %)
+  variant   EDP % energy %  time % trials  held cap(s) per phase, restarts
+  v3          0.0     -0.0     0.0      6  95  
+  f3          1.6    -10.4    13.4      6  80  
+  f13         1.7     -9.8    12.7      8  82  
+  f135        0.3     -4.4     4.9      8  87  
+  f13all      0.9     -4.5     5.2      9  87  
+  f3+tput     1.6    -10.4    13.4      6  80  
+  f135+tput     0.3     -4.4     4.9      8  87  
+
+shift 73 % -> 91 % at 40 %   (best single static cap 76 %: EDP -6.8 %)
+  variant   EDP % energy %  time % trials  held cap(s) per phase, restarts
+  v3         -0.0     -0.0     0.0      6  93 / 93  
+  f3         -5.9    -19.8    17.3      9  73 / 73  
+  f13        -5.9    -19.8    17.3      9  73 / 73  
+  f135       -4.7    -20.3    19.6     11  71 / 71  
+  f13all     -4.7    -20.3    19.6     11  71 / 71  
+  f3+tput    -5.4    -20.6    19.1     15  73 / 72  {'local': 99}
+  f135+tput    -7.0    -12.9     7.0     19  71 / 86  {'local': 100}
+
+shift 73 % -> 90 % at 40 %   (best single static cap 76 %: EDP -6.9 %)
+  variant   EDP % energy %  time % trials  held cap(s) per phase, restarts
+  v3         -0.0     -0.0     0.0      6  93 / 93  
+  f3         -6.0    -19.9    17.2      9  73 / 73  
+  f13        -6.0    -19.8    17.2      9  73 / 73  
+  f135       -4.8    -20.4    19.5     11  71 / 71  
+  f13all     -4.8    -20.4    19.5     11  71 / 71  
+  f3+tput    -5.5    -20.6    19.0     15  73 / 72  {'local': 99}
+  f135+tput    -7.1    -13.2     7.0     19  71 / 86  {'local': 100}
