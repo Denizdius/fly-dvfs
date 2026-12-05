@@ -133,5 +133,22 @@ if os.environ.get("SKIP_SLOW") != "1":
         print(f"     {v}: variant {d.get('variant')}, restarts {len(rs)}, drain windows skipped {len(sk)}, held {P.get('held_pct')} %")
     check(f"#4 drift reset: f13all does not restart when the batch drains (restarts f135 {res['f135'][0]}, f13all {res['f13all'][0]})",
           res["f13all"][0] == 0 and res["f13all"][1] > 0)
+# 9) f135a adaptive decode trials: shorter decode trials (>= 1 s), never longer than f135's, prefill windows unchanged
+if os.environ.get("SKIP_SLOW") != "1":
+    out = {}
+    for v in ("f135", "f135a"):
+        d, dec = run(v, dur=90)
+        P = d["phases"]["decode"]; tr = P["trials"]
+        ini = [x for x in P["searches"] if x["kind"] == "initial"]
+        dur0 = ini[0].get("duration_s") if ini else None
+        out[v] = (tr, dur0, P.get("held_pct"), d["phases"]["prefill"]["trials"])
+        print(f"     {v}: decode trials {len(tr)}, windows {sorted(set(t['window'] for t in tr))}, median trial {sorted(t['dt_s'] for t in tr)[len(tr) // 2] if tr else None} s, "
+              f"first search {dur0} s, held {P.get('held_pct')} %")
+    ta = out["f135a"][0]
+    check("f135a: decode trials close adaptively after >= 1 s", ta and any(t["window"] == "adaptive" for t in ta) and all(t["dt_s"] >= 0.99 for t in ta if t["window"] == "adaptive"))
+    check("f135a: no decode trial longer than f135's longest", ta and max(t["dt_s"] for t in ta) <= max(t["dt_s"] for t in out["f135"][0]) + 0.5)
+    check(f"f135a: the first decode search finishes sooner ({out['f135a'][1]} s vs {out['f135'][1]} s)",
+          out["f135a"][1] is not None and (out["f135"][1] is None or out["f135a"][1] < out["f135"][1]))
+    check("f135a: prefill trials keep their fixed / whole-wave windows", all(t["window"] != "adaptive" for t in out["f135a"][3]))
 print("FAILED" if bad else "ALL PASS", bad)
 sys.exit(1 if bad else 0)

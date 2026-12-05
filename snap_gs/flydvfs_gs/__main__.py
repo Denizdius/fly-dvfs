@@ -72,6 +72,9 @@ PF_MIN_WAVES = 3        # Q9 detail (ours): the median is taken over >= 3 comple
 #          is better (compute-bound load) the walk goes up while better, else that gear tops the bracket. Applies to initial
 #          searches and local restarts. f135 also turns on code review #6 (relative period refinement grid) and #7 (settle
 #          check against the switch in force at the step). Deniz approved building and testing it offline, 2026-12-05.
+#   f135a = f135 + adaptive decode trial length (Deniz, 2026-12-05): a decode trial closes as soon as it has >= TRIAL_MIN_S
+#          (10 NVML energy samples), >= ADAPT_MIN_STEPS steps and a standard error of the mean step time <= ADAPT_SE; else it
+#          runs to TRIAL_S as before (so a search is never slower than f135). Prefill trials keep the fixed / whole-wave window.
 #   f13all = f135 + code review #3 noise floor (walk stops only when the lower gear is > NOISE_TIE worse; the upward probe moves
 #          only when > NOISE_TIE better) + #4 drift monitor reset (min/max over the last DRIFT_KEEP windows only, and windows
 #          with the running count < DRIFT_LOAD_MIN x the hold's first window are not used, so a draining batch is no drift)
@@ -82,7 +85,10 @@ SUSTAINED_UTIL = 60         # fix 3: busy samples = GPU util >= 60 % (h5)
 NOISE_TIE = 0.03            # f13all (#3): tie band, about the 5 s trial noise seen on des02/apl21 (fixed, ours)
 DRIFT_KEEP = 6              # f13all (#4): drift min/max over the last 6 monitor windows (30 s)
 DRIFT_LOAD_MIN = 0.5        # f13all (#4): skip windows whose running count fell below half of the first hold window
-VARIANTS = ("v3", "f1", "f2", "f3", "f12", "f13", "f135", "f13all")
+TRIAL_MIN_S = 1.0           # f135a: shortest decode trial (the NVML energy counter is sampled every 0.1 s -> >= 10 samples)
+ADAPT_MIN_STEPS = 30        # f135a: at least 30 decode steps per trial
+ADAPT_SE = 0.01             # f135a: close when the standard error of the mean step time is <= 1 % of the mean
+VARIANTS = ("v3", "f1", "f2", "f3", "f12", "f13", "f135", "f13all", "f135a")
 FMT = struct.Struct("<dQIIIQII")
 HOOK_DIR = str(Path(__file__).resolve().parent / "hook")
 
@@ -317,7 +323,7 @@ class Phase:
         self.rs_t = []; self.rs_x = []   # the phase's own steps: end time on its own time axis, running count (period detection)
 
     def new_trial(self, gear):
-        self.trial = dict(gear=gear, dt=0.0, tok=0, E=0.0, n=0, rmin=None, rmax=None, rsum=0.0, t0=None, T=None, T_err=None, target=TRIAL_S, win="fixed", looked=False)
+        self.trial = dict(gear=gear, dt=0.0, tok=0, E=0.0, n=0, rmin=None, rmax=None, rsum=0.0, t0=None, T=None, T_err=None, target=TRIAL_S, win="fixed", looked=False, s1=0.0, s2=0.0)
 
 
 def main(argv=None):
@@ -335,11 +341,12 @@ def main(argv=None):
         variant = "v3"
     if variant not in VARIANTS:
         print(f"[gs] unknown variant {variant!r}; allowed: {VARIANTS}", file=sys.stderr); return 2
-    FIX1 = variant in ("f1", "f12", "f13", "f135", "f13all")
+    FIX1 = variant in ("f1", "f12", "f13", "f135", "f13all", "f135a")
     FIX2 = variant in ("f2", "f12")
-    FIX3 = variant in ("f3", "f13", "f135", "f13all")
-    UP_PROBE = variant in ("f135", "f13all")      # code review #5: upward probe
-    REVIEW67 = variant in ("f135", "f13all")      # code review #6 (period grid) and #7 (settle check per step)
+    FIX3 = variant in ("f3", "f13", "f135", "f13all", "f135a")
+    UP_PROBE = variant in ("f135", "f13all", "f135a")      # code review #5: upward probe
+    REVIEW67 = variant in ("f135", "f13all", "f135a")      # code review #6 (period grid) and #7 (settle check per step)
+    ADAPT = variant == "f135a"                    # adaptive decode trial length
     NOISE = variant == "f13all"                   # code review #3: noise floor
     DRIFT_FIX = variant == "f13all"               # code review #4: drift monitor window + load gate
     cmd = a.command[1:] if a.command[:1] == ["--"] else list(a.command)   # only the leading separator (review #14)
@@ -646,6 +653,13 @@ def main(argv=None):
                     acc["rmax"] = nr if acc["rmax"] is None else max(acc["rmax"], nr)
                     if acc["t0"] is None:
                         acc["t0"] = t
+                    acc["s1"] += dt; acc["s2"] += dt * dt
+                    if ADAPT and not C.is_pf and acc["dt"] >= TRIAL_MIN_S and acc["n"] >= ADAPT_MIN_STEPS and acc["tok"] > 0:
+                        m = acc["s1"] / acc["n"]; var = max(acc["s2"] / acc["n"] - m * m, 0.0)
+                        if m > 0 and math.sqrt(var / acc["n"]) / m <= ADAPT_SE:   # f135a: enough steps, steady step time
+                            acc["win"] = "adaptive"
+                            close_trial(C, t + dt)
+                            continue
                     if acc["dt"] >= TRIAL_S and not acc["looked"]:
                         # G3 (ours): at TRIAL_S look for the load period of the phase's running count; the window then ends after
                         # the next whole number of periods (>= TRIAL_S). No period (< PERIOD_MAX_S) found: fixed TRIAL_S.

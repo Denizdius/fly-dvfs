@@ -24,7 +24,7 @@ case "$SERVER" in
 esac
 [ "$MODE" = sanity ] && ROOT=$ROOT/sanity
 BASE_ROOT=$ROOT
-# GS_VARIANTS (optional, Deniz t450u): space-separated list from "v3 f1 f2 f3 f12 f13 f135 f13all"; each variant runs the whole arm list in
+# GS_VARIANTS (optional, Deniz t450u): space-separated list from "v3 f1 f2 f3 f12 f13 f135 f13all f135a"; each variant runs the whole arm list in
 # $BASE_ROOT/<variant>/ with GS_VARIANT exported to the controller. Empty = one pass, v3 behaviour, logs directly in $BASE_ROOT.
 VARIANTS="${GS_VARIANTS:-}"
 mkdir -p "$ROOT"; STATUS="$ROOT/campaign_status.txt"
@@ -102,7 +102,7 @@ run_one() {  # dataset batch out_tokens name
   sleep 10   # rest: GPU idle between executions
 }
 for VARIANT in ${VARIANTS:-v3}; do
-case "$VARIANT" in v3|f1|f2|f3|f12|f13|f135|f13all) ;; *) echo "bad variant $VARIANT" | tee -a "$STATUS"; continue ;; esac
+case "$VARIANT" in v3|f1|f2|f3|f12|f13|f135|f13all|f135a) ;; *) echo "bad variant $VARIANT" | tee -a "$STATUS"; continue ;; esac
 if [ -n "$VARIANTS" ]; then ROOT=$BASE_ROOT/$VARIANT; mkdir -p "$ROOT"; fi
 export GS_VARIANT=$VARIANT
 echo "VARIANT $VARIANT start root=$ROOT $(date -Is)" | tee -a "$STATUS"
