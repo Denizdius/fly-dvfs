@@ -1,5 +1,7 @@
 # fly-dvfs
 
+> **Archived (Dec 2026).** This CUPTI compute-fraction controller (the fraction-to-clock map, the `--delay` start, and the PM sampler in `flydvfs/native/`) is no longer used. On apl21, CUPTI PM sampling alone raised energy by 7.6% (5 s on/off) to 14.8% (continuous), which is most of the saving the controller aims for. Active work moved to the vLLM scheduler-hook controllers (h5, gs) on the `grokbot/explore` branch. The last state of this code is tagged `archive/cupti-fraction`. The code is kept as a reference and is not maintained.
+
 Online GPU clock control from a live compute-bound fraction. This project is separate from DEPO and split-dev. The aim, the laptop measurements, and the control loop are in [DESIGN.md](DESIGN.md).
 
 The controller reads a one-pass CUPTI window (SM active cycles, SM elapsed cycles, and DRAM bytes), turns that into a compute-bound fraction, and locks this GPU's SM clock. A fraction at or above 0.80 leaves the clock unlocked.
