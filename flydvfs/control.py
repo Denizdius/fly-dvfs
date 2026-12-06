@@ -186,9 +186,11 @@ class _Samples:
         with self._lock:
             return (dict(self._latest) if self._latest is not None else None, self._seq)
 
-    def last_valid_at(self) -> float | None:
+    def is_stale(self) -> bool:
+        """True when no valid window has arrived in the last FAILSAFE_S seconds."""
         with self._lock:
-            return self._last_valid_at
+            last_valid = self._last_valid_at
+        return last_valid is None or time.perf_counter() - last_valid >= FAILSAFE_S
 
     def close(self) -> None:
         self._stop.set()
@@ -330,21 +332,18 @@ def run_application(
         try:
             process = subprocess.Popen(command, env=env)
             while process.poll() is None:
-                if locked is not None:
-                    last_valid = samples.last_valid_at()
-                    stale = last_valid is None or time.perf_counter() - last_valid >= FAILSAFE_S
-                    if stale:
-                        try:
-                            with nvml_lock:
-                                nvml.unlock_sm_clock(gpu)
-                        except NvmlError as exc:
-                            print(f"[flydvfs] fail-safe unlock failed: {exc}", flush=True)
-                        else:
-                            cap.set_lock(None)
-                            locked = None
-                            level_hold.reset()
-                            failsafe_unlocks += 1
-                            print("[flydvfs] no valid window for 3 s, unlocked", flush=True)
+                if locked is not None and samples.is_stale():
+                    try:
+                        with nvml_lock:
+                            nvml.unlock_sm_clock(gpu)
+                    except NvmlError as exc:
+                        print(f"[flydvfs] fail-safe unlock failed: {exc}", flush=True)
+                    else:
+                        cap.set_lock(None)
+                        locked = None
+                        level_hold.reset()
+                        failsafe_unlocks += 1
+                        print("[flydvfs] no valid window for 3 s, unlocked", flush=True)
                 if time.perf_counter() < hold_until:
                     time.sleep(0.05)
                     continue
@@ -352,8 +351,7 @@ def run_application(
                 if sample is None or seq <= seen or "sm_elapsed" not in sample:
                     time.sleep(0.05)
                     continue
-                last_valid = samples.last_valid_at()
-                if last_valid is None or time.perf_counter() - last_valid >= FAILSAFE_S:
+                if samples.is_stale():
                     time.sleep(0.05)
                     continue
                 seen = seq
