@@ -10,7 +10,8 @@
 #   h5       : /code/h5_logs_<server>/<model>/<shape>                 (snap_h5, sustained clock measured by h5 itself)
 #   own log  : /code/baseline_logs_<server>/campaign.log, campaign_status.txt, reference_clock.json
 # Workload args = campaign_gs.sh / campaign_static_apl21.sh / campaign_h5.sh on apl21 (apl18-style, gpu-mem-util 0.85,
-# --save-gpu-usage). Per (phase, model, dataset): dummy <ds> b64 first (discarded), then b8..b256 o500; both o2000 last.
+# --save-gpu-usage). Per (phase, model, dataset): dummy <ds> b64 first (discarded), then b8..b256 o500 (ruler: o128, 16K);
+# alpaca/longbench o2000 last. DATASETS env (default "alpaca longbench ruler") selects the datasets.
 # 10 s idle between executions; persistence mode on; clocks + default power limit reset before/after every run.
 # Existing results are skipped (never overwritten). Pauses before a run while another process uses GPU 0.
 # Static caps are pct % of the card's catalog max SM clock: apl21 2430 MHz, apl10 (H100 NVL) 1785 MHz.
@@ -84,8 +85,26 @@ reset_gpu > /dev/null
 
 has_result() { [ -d "$1/bench" ] && find "$1/bench" -name 'batch_*_result.json' 2>/dev/null | grep -q .; }
 
+# RULER (prefill-heavy, 3rd dataset, Deniz 2026-12-06): 1024 prompts at 16K from TokenPowerBench/scripts/ruler/gen_ruler.sh,
+# shapes ruler_b8..b256 with o128, max-model-len 16512 (= 16384 + 128). DATASETS selects the datasets (default all three);
+# ruler is dropped with a status line when its prompt file is missing.
+DATASETS="${DATASETS:-alpaca longbench ruler}"
+RULER_PROMPTS="${RULER_PROMPTS:-$SRC/TokenPowerBench/ruler/prompts/ruler_16384.json}"; RULER_ML="${RULER_ML:-16512}"
+if [[ " $DATASETS " == *" ruler "* ]] && [ ! -s "$RULER_PROMPTS" ]; then
+  echo "SKIP dataset ruler: no prompt file $RULER_PROMPTS (run TokenPowerBench/scripts/ruler/gen_ruler.sh)" | tee -a "$STATUS"
+  DATASETS=$(echo " $DATASETS " | sed 's/ ruler / /; s/^ *//; s/ *$//')
+fi
+[ -s "$RULER_PROMPTS" ] && sha256sum "$RULER_PROMPTS"
+out_of() { [ "$1" = ruler ] && echo 128 || echo 500; }   # shape output tokens per dataset
+has_ds() { [[ " $DATASETS " == *" $1 "* ]]; }
 build_cmd() {  # ds b o out -> CMD array (uses $MODEL)
   local ds=$1 b=$2 o=$3 out=$4 ml
+  if [ "$ds" = ruler ]; then  # same flags as the apl path; also used on des02 (no per-shape script exists for ruler)
+    CMD=(tokenpowerbench --model "$SRC/TokenPowerBench/Qwen3.5-$MODEL" --prompts-file "$RULER_PROMPTS" --num-samples 1024 --batch-sizes "$b" --output-tokens "$o"
+      --max-model-len "$RULER_ML" --tensor-parallel-size 1 --gpu-memory-utilization 0.85 --seed 42 --language-model-only
+      --monitor gpu_only --save-gpu-usage --output-dir "$out/bench")
+    echo "ruler_b${b}_o${o}" > "$out/case.txt"; return 0
+  fi
   ml=2048; [ "$ds" = alpaca ] && [ "$o" -gt 500 ] && ml=4096; [ "$ds" = longbench ] && ml=14848
   CMD=(tokenpowerbench --model "$SRC/TokenPowerBench/Qwen3.5-$MODEL" --dataset "$ds" --num-samples 1024 --batch-sizes "$b" --output-tokens "$o"
     --max-model-len "$ml" --tensor-parallel-size 1 --gpu-memory-utilization 0.85 --seed 42 --language-model-only
@@ -125,13 +144,14 @@ run_one() {  # kind(uncapped|static|h5) pct ds b o name
   sleep 10   # rest: GPU idle between executions
 }
 
-run_set() {  # kind pct : all 14 shapes + 2 dummies for $MODEL, h5/static order
-  local kind=$1 pct=$2 ds b
-  for ds in alpaca longbench; do
-    run_one "$kind" "$pct" $ds 64 500 dummy_${ds}_b64
-    for b in 8 16 32 64 128 256; do run_one "$kind" "$pct" $ds $b 500 ${ds}_b${b}; done
+run_set() {  # kind pct : all shapes + one dummy per dataset for $MODEL, h5/static order
+  local kind=$1 pct=$2 ds b o
+  for ds in $DATASETS; do   # every dataset starts with a discarded dummy (graph capture, dataset load, warm-up)
+    o=$(out_of $ds)
+    run_one "$kind" "$pct" $ds 64 $o dummy_${ds}_b64
+    for b in 8 16 32 64 128 256; do run_one "$kind" "$pct" $ds $b $o ${ds}_b${b}; done
   done
-  for ds in alpaca longbench; do run_one "$kind" "$pct" $ds 256 2000 ${ds}_b256_o2000; done
+  for ds in alpaca longbench; do has_ds $ds && run_one "$kind" "$pct" $ds 256 2000 ${ds}_b256_o2000; done
 }
 
 for PH in $PHASES; do

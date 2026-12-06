@@ -5,7 +5,8 @@
 # 2026-12-03: logs go to gs_logs_<server>_v2/<model>/<arm>; the short-run memory key now includes the model.
 #   sanity: dummy alpaca b64 + alpaca b64 (the second run of the shape reuses the stored cap: G6)
 #   first : dummy alpaca b64, alpaca b64, alpaca b8, alpaca b16, longbench b8, longbench b16, longbench b256 o2000
-#   full  : the h7 order (dummy alpaca b64, alpaca b8..256, dummy longbench b64, longbench b8..256, both o2000)
+#   full  : the h7 order (dummy alpaca b64, alpaca b8..256, dummy longbench b64, longbench b8..256,
+#           dummy ruler b64, ruler b8..256 (o128, 16K), then alpaca/longbench o2000). DATASETS env narrows the list.
 # Caps are % of the card's MAX SM clock (apl21 RTX PRO 6000 2430 MHz, GPU 0 only; des02 RTX 4070 Ti 3150 MHz).
 # Capping starts at the first vLLM scheduler step (hook); model load and warm-up stay at 100 %.
 # Short-run memory (G6): $ROOT/gs_memory.json, key = <dataset>_b<batch>_o<out>; a dummy run seeds its shape.
@@ -71,8 +72,26 @@ reset_gpu() {
 fix_owner() { [ -n "${HOST_UID:-}" ] && { chown -R "$HOST_UID" "$ROOT" 2>/dev/null; chown "$HOST_UID" "$(dirname "$ROOT")" 2>/dev/null; }; }
 trap 'reset_gpu; fix_owner; echo "trap reset $(date -Is)"' EXIT
 nvidia-smi $GI --query-gpu=name,driver_version,persistence_mode,power.limit,enforced.power.limit,power.default_limit,clocks.sm,clocks.max.sm --format=csv | tee "$ROOT/gpu_start.csv"
+# RULER (prefill-heavy, 3rd dataset, Deniz 2026-12-06): 1024 prompts at 16K from TokenPowerBench/scripts/ruler/gen_ruler.sh,
+# shapes ruler_b8..b256 with o128, max-model-len 16512 (= 16384 + 128). DATASETS selects the datasets (default all three);
+# ruler is dropped with a status line when its prompt file is missing.
+DATASETS="${DATASETS:-alpaca longbench ruler}"
+RULER_PROMPTS="${RULER_PROMPTS:-$SRC/TokenPowerBench/ruler/prompts/ruler_16384.json}"; RULER_ML="${RULER_ML:-16512}"
+if [[ " $DATASETS " == *" ruler "* ]] && [ ! -s "$RULER_PROMPTS" ]; then
+  echo "SKIP dataset ruler: no prompt file $RULER_PROMPTS (run TokenPowerBench/scripts/ruler/gen_ruler.sh)" | tee -a "$STATUS"
+  DATASETS=$(echo " $DATASETS " | sed 's/ ruler / /; s/^ *//; s/ *$//')
+fi
+[ -s "$RULER_PROMPTS" ] && sha256sum "$RULER_PROMPTS"
+out_of() { [ "$1" = ruler ] && echo 128 || echo 500; }   # shape output tokens per dataset
+has_ds() { [[ " $DATASETS " == *" $1 "* ]]; }
 build_cmd() {  # ds b o out -> CMD array (uses $MODEL)
   local ds=$1 b=$2 o=$3 out=$4 ml
+  if [ "$ds" = ruler ]; then  # same flags as the apl path; also used on des02 (no per-shape script exists for ruler)
+    CMD=(tokenpowerbench --model "$SRC/TokenPowerBench/Qwen3.5-$MODEL" --prompts-file "$RULER_PROMPTS" --num-samples 1024 --batch-sizes "$b" --output-tokens "$o"
+      --max-model-len "$RULER_ML" --tensor-parallel-size 1 --gpu-memory-utilization 0.85 --seed 42 --language-model-only
+      --monitor gpu_only --save-gpu-usage --output-dir "$out/bench")
+    echo "ruler_b${b}_o${o}" > "$out/case.txt"; return 0
+  fi
   if [ "$SERVER" = des02 ]; then
     CMD=(env OUTPUT_DIR="$out/bench" bash -c 'exec bash <(sed "s|^export PYTHONPATH=|export PYTHONPATH=\${PYTHONPATH:+\$PYTHONPATH:}|" "$0")' "$SRC/TokenPowerBench/${ds}_b${b}_o${o}.sh")
     echo "${ds}_b${b}_o${o}" > "$out/case.txt"
@@ -120,11 +139,12 @@ elif [ "$MODE" = first ]; then
   run_one longbench 16 500 longbench_b16
   run_one longbench 256 2000 longbench_b256_o2000
 else
-  for ds in alpaca longbench; do
-    run_one $ds 64 500 dummy_${ds}_b64
-    for b in 8 16 32 64 128 256; do run_one $ds $b 500 ${ds}_b${b}; done
+  for ds in $DATASETS; do   # every dataset starts with a discarded dummy (graph capture, dataset load, warm-up)
+    o=$(out_of $ds)
+    run_one $ds 64 $o dummy_${ds}_b64
+    for b in 8 16 32 64 128 256; do run_one $ds $b $o ${ds}_b${b}; done
   done
-  for ds in alpaca longbench; do run_one $ds 256 2000 ${ds}_b256_o2000; done
+  for ds in alpaca longbench; do has_ds $ds && run_one $ds 256 2000 ${ds}_b256_o2000; done
 fi
 done
 echo "VARIANT $VARIANT end $(date -Is)" | tee -a "$STATUS"
