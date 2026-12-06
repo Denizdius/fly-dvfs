@@ -29,7 +29,11 @@ _LOWEST = 0.30
 HYSTERESIS = 0.05
 AGREE_DOWN = 2
 AGREE_UP = 1
-_POSITION_ORDER = (None, 0.90, 0.75, 0.50, 0.30)
+
+# Shallowest to deepest cap, and the lowest fraction that maps to each one.
+_POSITION_ORDER = tuple(position for _, position in _LEVELS) + (_LOWEST,)
+_BAND_LOW = {position: low for low, position in _LEVELS}
+_BAND_LOW[_LOWEST] = 0.0
 
 
 def span_position(compute_fraction: float) -> float | None:
@@ -51,12 +55,7 @@ def _depth(position: float | None) -> int:
 
 def _band_low(position: float | None) -> float:
     """Lowest compute fraction that maps to this span position."""
-    if position is None:
-        return 0.80
-    for low, level in _LEVELS:
-        if level == position:
-            return low
-    return 0.0
+    return _BAND_LOW[position]
 
 
 def position_to_sm_mhz(
