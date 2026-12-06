@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 
 
 NVML_SUCCESS = 0
+NVML_ERROR_NOT_FOUND = 6
 NVML_ERROR_INSUFFICIENT_SIZE = 7
 NVML_CLOCK_SM = 1
 NVML_CLOCK_MEM = 2
@@ -17,6 +18,7 @@ class UtilizationRates(ctypes.Structure):
     """nvmlUtilization_t: GPU percent, then memory percent."""
 
     _fields_ = [("gpu", c_uint), ("memory", c_uint)]
+
 
 _LIB_NAMES = ("libnvidia-ml.so.1", "libnvidia-ml.so")
 
@@ -212,7 +214,7 @@ class Nvml:
         """Remove an SM clock lock. A GPU that is already unlocked is left alone."""
         handle = self._handle(index)
         rc = self.lib.nvmlDeviceResetGpuLockedClocks(handle)
-        if rc not in (NVML_SUCCESS, 6):  # 6 = NVML_ERROR_NOT_FOUND
+        if rc not in (NVML_SUCCESS, NVML_ERROR_NOT_FOUND):
             self._check(rc, "nvmlDeviceResetGpuLockedClocks")
 
     def read_device(self, index: int) -> DeviceClocks:
