@@ -5,6 +5,8 @@
 # 2026-12-03: logs go to gs_logs_<server>_v2/<model>/<arm>; the short-run memory key now includes the model.
 #   sanity: dummy alpaca b64 + alpaca b64 (the second run of the shape reuses the stored cap: G6)
 #   first : dummy alpaca b64, alpaca b64, alpaca b8, alpaca b16, longbench b8, longbench b16, longbench b256 o2000
+#   o2000 : (des02 rerun, 2026-12-06) one discarded warm-up run (variant off) in $BASE_ROOT/warmup so torch.compile is warm and
+#           every arm gets the same KV cache, then alpaca b256 o2000 only for each variant (use GS_VARIANTS="off f3 f135 ...")
 #   full  : the h7 order (dummy alpaca b64, alpaca b8..256, dummy longbench b64, longbench b8..256, both o2000)
 # Caps are % of the card's MAX SM clock (apl21 RTX PRO 6000 2430 MHz, GPU 0 only; des02 RTX 4070 Ti 3150 MHz).
 # Capping starts at the first vLLM scheduler step (hook); model load and warm-up stay at 100 %.
@@ -23,6 +25,7 @@ case "$SERVER" in
   *) echo "bad server (des02 | apl21 | apl10)"; exit 2 ;;
 esac
 [ "$MODE" = sanity ] && ROOT=$ROOT/sanity
+[ "$MODE" = o2000 ] && ROOT=$ROOT/o2000
 BASE_ROOT=$ROOT
 # GS_VARIANTS (optional, Deniz t450u): space-separated list from "v3 f1 f2 f3 f12 f13 f135 f13all f135a"; each variant runs the whole arm list in
 # $BASE_ROOT/<variant>/ with GS_VARIANT exported to the controller. Empty = one pass, v3 behaviour, logs directly in $BASE_ROOT.
@@ -101,8 +104,13 @@ run_one() {  # dataset batch out_tokens name
   echo "END gs ${VARIANT:-v3} $MODEL $name exit=$rc $sm $(date -Is)" | tee -a "$STATUS"; fix_owner
   sleep 10   # rest: GPU idle between executions
 }
+if [ "$MODE" = o2000 ]; then   # warm-up: compile cache and KV cache size settle before the measured arms (not scored)
+  VARIANT=off; ROOT=$BASE_ROOT/warmup; mkdir -p "$ROOT"; export GS_VARIANT=off
+  for MODEL in $MODELS; do run_one alpaca 256 2000 alpaca_b256_o2000; done
+  ROOT=$BASE_ROOT
+fi
 for VARIANT in ${VARIANTS:-v3}; do
-case "$VARIANT" in v3|f1|f2|f3|f12|f13|f135|f13all|f135a) ;; *) echo "bad variant $VARIANT" | tee -a "$STATUS"; continue ;; esac
+case "$VARIANT" in v3|f1|f2|f3|f12|f13|f135|f13all|f135a|f135s|f135b|off) ;; *) echo "bad variant $VARIANT" | tee -a "$STATUS"; continue ;; esac
 if [ -n "$VARIANTS" ]; then ROOT=$BASE_ROOT/$VARIANT; mkdir -p "$ROOT"; fi
 export GS_VARIANT=$VARIANT
 echo "VARIANT $VARIANT start root=$ROOT $(date -Is)" | tee -a "$STATUS"
@@ -111,6 +119,8 @@ if { [ "$SERVER" = apl21 ] || [ "$SERVER" = apl10 ]; } && [ ! -d "$SRC/TokenPowe
 if [ "$MODE" = sanity ]; then
   run_one alpaca 64 500 dummy_alpaca_b64
   run_one alpaca 64 500 alpaca_b64
+elif [ "$MODE" = o2000 ]; then
+  run_one alpaca 256 2000 alpaca_b256_o2000
 elif [ "$MODE" = first ]; then
   run_one alpaca 64 500 dummy_alpaca_b64
   run_one alpaca 64 500 alpaca_b64

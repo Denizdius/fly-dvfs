@@ -78,6 +78,14 @@ PF_MIN_WAVES = 3        # Q9 detail (ours): the median is taken over >= 3 comple
 #   f13all = f135 + code review #3 noise floor (walk stops only when the lower gear is > NOISE_TIE worse; the upward probe moves
 #          only when > NOISE_TIE better) + #4 drift monitor reset (min/max over the last DRIFT_KEEP windows only, and windows
 #          with the running count < DRIFT_LOAD_MIN x the hold's first window are not used, so a draining batch is no drift)
+#   f135s = f135 + sustained ceiling (fix 4, Deniz 2026-12-06): after fix 3 measures the sustained clock at 100 %, the gear grid
+#          keeps only clocks below it plus 100 % (unlocked). A lock above the clock the card holds under load does nothing, so
+#          those gears only added noise trials and let the upward probe stall above the real clock (diag_f135, apl18/des02).
+#   f135b = f135a + sustained ceiling + stricter adaptive stop (fix 5, Deniz 2026-12-06): an adaptive decode trial also needs
+#          >= ADAPT_MIN_TOK tokens and a steady running count (CV of the running count <= ADAPT_RUN_CV); else the trial runs
+#          to TRIAL_S / whole periods as in f135. 1 s trials whose running count drifted gave load-biased scores (diag_f135).
+#   off   = measurement only (des02 o2000 rerun, 2026-12-06): hook, energy and generation window as every variant, but the clock
+#          is never locked (both phases held at 100 %) and the short-run memory is not written. The uncapped arm of a rerun.
 #   selected by --variant or by the environment variable GS_VARIANT (CLI wins); "" / v3 = v3 behaviour unchanged
 START_PRIOR = 0.90          # fix 3: fraction of the sustained clock (h5 prior, h5 __main__.py P["prior"])
 SUSTAINED_MEASURE_S = 1.5   # fix 3: sustained clock measured for 1.5 s after the first hook step (h5 measure_s)
@@ -88,7 +96,9 @@ DRIFT_LOAD_MIN = 0.5        # f13all (#4): skip windows whose running count fell
 TRIAL_MIN_S = 1.0           # f135a: shortest decode trial (the NVML energy counter is sampled every 0.1 s -> >= 10 samples)
 ADAPT_MIN_STEPS = 30        # f135a: at least 30 decode steps per trial
 ADAPT_SE = 0.01             # f135a: close when the standard error of the mean step time is <= 1 % of the mean
-VARIANTS = ("v3", "f1", "f2", "f3", "f12", "f13", "f135", "f13all", "f135a")
+ADAPT_MIN_TOK = 5000        # f135b: an adaptive decode trial needs >= 5000 tokens
+ADAPT_RUN_CV = 0.02         # f135b: and a running count whose coefficient of variation inside the trial is <= 2 %
+VARIANTS = ("v3", "f1", "f2", "f3", "f12", "f13", "f135", "f13all", "f135a", "f135s", "f135b", "off")
 FMT = struct.Struct("<dQIIIQII")
 HOOK_DIR = str(Path(__file__).resolve().parent / "hook")
 
@@ -129,6 +139,15 @@ def detect_period(t_axis, x, relative_grid=False):
         T = min(np.arange(best * 0.9, best * 1.1 + 1e-9, 0.1), key=err)
     T = min(max(float(T), PERIOD_MIN_S), PERIOD_MAX_S)   # the +-10 % refinement stays inside [PERIOD_MIN_S, PERIOD_MAX_S] (Deniz t440u, fix 6)
     return T, err(T)
+
+
+def run_cv(acc):
+    """f135b: coefficient of variation of the running count over the steps of a trial accumulator (rsum, r2, n)."""
+    n = acc["n"]
+    if n <= 0 or acc["rsum"] <= 0:
+        return float("inf")
+    m = acc["rsum"] / n
+    return math.sqrt(max(acc.get("r2", 0.0) / n - m * m, 0.0)) / m
 
 
 def code_provenance():
@@ -341,12 +360,14 @@ def main(argv=None):
         variant = "v3"
     if variant not in VARIANTS:
         print(f"[gs] unknown variant {variant!r}; allowed: {VARIANTS}", file=sys.stderr); return 2
-    FIX1 = variant in ("f1", "f12", "f13", "f135", "f13all", "f135a")
+    FIX1 = variant in ("f1", "f12", "f13", "f135", "f13all", "f135a", "f135s", "f135b")
     FIX2 = variant in ("f2", "f12")
-    FIX3 = variant in ("f3", "f13", "f135", "f13all", "f135a")
-    UP_PROBE = variant in ("f135", "f13all", "f135a")      # code review #5: upward probe
-    REVIEW67 = variant in ("f135", "f13all", "f135a")      # code review #6 (period grid) and #7 (settle check per step)
-    ADAPT = variant == "f135a"                    # adaptive decode trial length
+    FIX3 = variant in ("f3", "f13", "f135", "f13all", "f135a", "f135s", "f135b")
+    UP_PROBE = variant in ("f135", "f13all", "f135a", "f135s", "f135b")      # code review #5: upward probe
+    REVIEW67 = variant in ("f135", "f13all", "f135a", "f135s", "f135b")      # code review #6 (period grid) and #7 (settle check per step)
+    ADAPT = variant in ("f135a", "f135b")         # adaptive decode trial length
+    CEIL_SUST = variant in ("f135s", "f135b")     # fix 4: no gears at or above the sustained clock except 100 %
+    ADAPT_STRICT = variant == "f135b"             # fix 5: adaptive stop also needs enough tokens and a steady running count
     NOISE = variant == "f13all"                   # code review #3: noise floor
     DRIFT_FIX = variant == "f13all"               # code review #4: drift monitor window + load gate
     cmd = a.command[1:] if a.command[:1] == ["--"] else list(a.command)   # only the leading separator (review #14)
@@ -466,7 +487,11 @@ def main(argv=None):
             return C.held
         return TOP
 
-    if reuse:
+    OFF = variant == "off"
+    if OFF:
+        for C in (Dc, Fp):
+            C.held = TOP; C.mode = "reuse"
+    elif reuse:
         for C, key in ((Dc, "decode_mhz"), (Fp, "prefill_mhz")):
             m = prev.get(key) or prev.get("decode_mhz")
             if m:
@@ -491,6 +516,7 @@ def main(argv=None):
                                   FLOOR_PCT=FLOOR_PCT, DRIFT_WINDOW_S=DRIFT_WINDOW_S, DRIFT_THR=DRIFT_THR, FULL_RESTART=FULL_RESTART,
                                   SHORT_RUN_S=SHORT_RUN_S, drift_monitor="power only (GPOEO L693); running-count and tokens/s legs and Q7 disabled (Deniz t438u/t440u)",
                                   PF_WAVE_MIN_S=PF_WAVE_MIN_S, PF_MIN_WAVES=PF_MIN_WAVES,
+                                  ADAPT_SE=ADAPT_SE, ADAPT_MIN_STEPS=ADAPT_MIN_STEPS, ADAPT_MIN_TOK=ADAPT_MIN_TOK, ADAPT_RUN_CV=ADAPT_RUN_CV,
                                   restart_start="local: held cap (GPOEO L700-701); full: 100 % (GPOEO re-predicts, no XGBoost here = R1)"),
                    gpu=N.nvmlDeviceGetName(gpu.h), sm_max_nvml=gpu.sm_max, max_ref_mhz=REF, n_card_gears=n_card,
                    radius_gears=RADIUS, gears_mhz=gears, gears_pct=[pct(i) for i in range(len(gears))],
@@ -519,6 +545,16 @@ def main(argv=None):
                 if time.monotonic() - tg0 > 30:
                     break
             sustained = sustained or gpu.sm_max
+            if CEIL_SUST and sustained < REF:
+                # fix 4: gears at or above the sustained clock lock nothing the card does not already do; drop them (100 % stays)
+                old_n = len(gears)
+                gears[:] = [c for c in gears[:-1] if c < sustained] + [REF]
+                TOP = len(gears) - 1
+                S["gear"] = TOP; S["hist"] = [(0.0, TOP)]
+                summary.update(gears_mhz=list(gears), gears_pct=[pct(i) for i in range(len(gears))], sustained_ceiling=True,
+                               gears_dropped=old_n - len(gears))
+                dlog("ctl", "ceiling", TOP, f"fix 4: {old_n - len(gears)} gears >= sustained {sustained} MHz dropped; top below 100 % = "
+                     f"{gears[-2] if len(gears) > 1 else None} MHz")
             START = nearest_gear(START_PRIOR * sustained)
             summary.update(sustained_mhz=sustained, start_target_mhz=round(START_PRIOR * sustained, 1), start_gear=START, start_pct=pct(START))
             dlog("ctl", "sustained", START, f"fix 3: sustained {sustained} MHz, start gear {pct(START)} % ({mhz(START)} MHz) = nearest to {START_PRIOR} x sustained")
@@ -653,8 +689,9 @@ def main(argv=None):
                     acc["rmax"] = nr if acc["rmax"] is None else max(acc["rmax"], nr)
                     if acc["t0"] is None:
                         acc["t0"] = t
-                    acc["s1"] += dt; acc["s2"] += dt * dt
-                    if ADAPT and not C.is_pf and acc["dt"] >= TRIAL_MIN_S and acc["n"] >= ADAPT_MIN_STEPS and acc["tok"] > 0:
+                    acc["s1"] += dt; acc["s2"] += dt * dt; acc["r2"] = acc.get("r2", 0.0) + nr * nr
+                    if ADAPT and not C.is_pf and acc["dt"] >= TRIAL_MIN_S and acc["n"] >= ADAPT_MIN_STEPS and acc["tok"] > 0 \
+                            and (not ADAPT_STRICT or (acc["tok"] >= ADAPT_MIN_TOK and run_cv(acc) <= ADAPT_RUN_CV)):
                         m = acc["s1"] / acc["n"]; var = max(acc["s2"] / acc["n"] - m * m, 0.0)
                         if m > 0 and math.sqrt(var / acc["n"]) / m <= ADAPT_SE:   # f135a: enough steps, steady step time
                             acc["win"] = "adaptive"
@@ -731,7 +768,7 @@ def main(argv=None):
                        wall_s=round(time.monotonic() - t0, 2), lock_after_reset=gpu.locked, clocks_after_reset=gpu.applied_clocks(), **gen)
         (out / "gs_summary.json").write_text(json.dumps(summary, indent=1, default=str))
         # ---- G6: store this run's caps for the next run of the shape ----
-        if a.memory and a.shape:
+        if a.memory and a.shape and not OFF:
             ent = dict(memory.get(a.shape) or {})
             ent.update(gen_window_s=gen.get("gen_window_s"), max_ref_mhz=REF, gpu=summary["gpu"], t=time.strftime("%Y-%m-%dT%H:%M:%S%z"),
                        source_run=str(out))
