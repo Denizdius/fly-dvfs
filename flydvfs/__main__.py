@@ -33,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
         "--compute-fraction",
         type=float,
         default=None,
-        help="0..1 compute-bound score to print. 0.90 and above leaves the SM clock uncapped.",
+        help="0..1 compute-bound score to print. 0.80 and above leaves the SM clock uncapped.",
     )
     parser.add_argument("--delay", type=float, default=60, help="Seconds to leave the clock unlocked after the application starts.")
     parser.add_argument("--cap-window", type=float, default=1, help="Seconds to hold a clock choice before reading again.")
