@@ -51,9 +51,8 @@ def main() -> int:
         )
         def run_sampler():
             while not stop.is_set():
-                handle = nvml._handle(args.gpu)
-                sm = nvml._current_clock(handle, 1)
-                mem = nvml._current_clock(handle, 2)
+                sm = nvml.current_sm_mhz(args.gpu)
+                mem = nvml.current_mem_mhz(args.gpu)
                 bucket.setdefault(phase["name"], []).append((sm, mem))
                 stop.wait(0.05)
 
