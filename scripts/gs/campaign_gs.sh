@@ -87,8 +87,9 @@ has_ds() { [[ " $DATASETS " == *" $1 "* ]]; }
 build_cmd() {  # ds b o out -> CMD array (uses $MODEL)
   local ds=$1 b=$2 o=$3 out=$4 ml
   if [ "$ds" = ruler ]; then  # same flags as the apl path; also used on des02 (no per-shape script exists for ruler)
+    local gmu=0.85; [ "$SERVER" = des02 ] && gmu=0.7   # des02 (4070 Ti 12 GB): 0.7 for RULER 16K, as run on the server
     CMD=(tokenpowerbench --model "$SRC/TokenPowerBench/Qwen3.5-$MODEL" --prompts-file "$RULER_PROMPTS" --num-samples 1024 --batch-sizes "$b" --output-tokens "$o"
-      --max-model-len "$RULER_ML" --tensor-parallel-size 1 --gpu-memory-utilization 0.85 --seed 42 --language-model-only
+      --max-model-len "$RULER_ML" --tensor-parallel-size 1 --gpu-memory-utilization "$gmu" --seed 42 --language-model-only
       --monitor gpu_only --save-gpu-usage --output-dir "$out/bench")
     echo "ruler_b${b}_o${o}" > "$out/case.txt"; return 0
   fi
