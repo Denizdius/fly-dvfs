@@ -1,4 +1,8 @@
-"""Run an application and hold an SM clock chosen from the live fraction."""
+"""Run an application and hold an SM clock chosen from the live fraction.
+
+Archived: CUPTI sampling raised energy more than this controller saved.
+See the note at the top of README.md.
+"""
 
 from __future__ import annotations
 
