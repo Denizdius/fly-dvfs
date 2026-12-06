@@ -278,6 +278,45 @@ def _describe(fraction: float | None, sm: float | None, dram: float | None, mhz:
     return f"fraction {fraction:.2f}  sm {sm:.2f}  dram {dram:.2f}  -> cap {mhz} MHz"
 
 
+def _save_trace(output_dir: Path, rows: list[tuple[float, float, int, int, int]]) -> None:
+    trace_path = output_dir / "trace.csv"
+    try:
+        write_trace(trace_path, rows)
+        print(f"[flydvfs] trace {trace_path} ({len(rows)} samples)")
+        if len(rows) >= 2:
+            power_path, frequency_path = plot_run(output_dir, rows)
+            print(f"[flydvfs] power {power_path}")
+            print(f"[flydvfs] frequency {frequency_path}")
+    except Exception as exc:
+        print(f"[flydvfs] could not write the trace figures: {exc}")
+
+
+def _stop_process(process: subprocess.Popen | None) -> None:
+    """SIGTERM an application that is still running, then SIGKILL after 10 s."""
+    if process is None or process.poll() is not None:
+        return
+    process.send_signal(signal.SIGTERM)
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+
+
+def _save_health(output_dir: Path, samples: _Samples, failsafe_unlocks: int) -> None:
+    health = {
+        "windows_received": samples.received,
+        "windows_valid": samples.valid,
+        "reject_reasons": samples.reject_reasons,
+        "restart_reasons": samples.restart_reasons,
+        "max_restart_ms": samples.max_restart_ms,
+        "failsafe_unlocks": failsafe_unlocks,
+    }
+    health_path = output_dir / "sampler_health.json"
+    health_path.write_text(json.dumps(health, indent=2) + "\n")
+    print(f"[flydvfs] sampler health {health_path} {json.dumps(health)}", flush=True)
+
+
 def run_application(
     command: list[str],
     gpu: int,
@@ -387,42 +426,16 @@ def run_application(
                     locked = target
                 hold_until = time.perf_counter() + cap_window_s
         finally:
-            rows = trace.stop()
-            trace_path = output_dir / "trace.csv"
-            try:
-                write_trace(trace_path, rows)
-                print(f"[flydvfs] trace {trace_path} ({len(rows)} samples)")
-                if len(rows) >= 2:
-                    power_path, frequency_path = plot_run(output_dir, rows)
-                    print(f"[flydvfs] power {power_path}")
-                    print(f"[flydvfs] frequency {frequency_path}")
-            except Exception as exc:
-                print(f"[flydvfs] could not write the trace figures: {exc}")
+            _save_trace(output_dir, trace.stop())
             try:
                 with nvml_lock:
                     nvml.unlock_sm_clock(gpu)
             except NvmlError as exc:
                 print(f"[flydvfs] unlock failed: {exc}")
-            if process is not None and process.poll() is None:
-                process.send_signal(signal.SIGTERM)
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
+            _stop_process(process)
             try:
                 samples.close()
-                health = {
-                    "windows_received": samples.received,
-                    "windows_valid": samples.valid,
-                    "reject_reasons": samples.reject_reasons,
-                    "restart_reasons": samples.restart_reasons,
-                    "max_restart_ms": samples.max_restart_ms,
-                    "failsafe_unlocks": failsafe_unlocks,
-                }
-                health_path = output_dir / "sampler_health.json"
-                health_path.write_text(json.dumps(health, indent=2) + "\n")
-                print(f"[flydvfs] sampler health {health_path} {json.dumps(health)}", flush=True)
+                _save_health(output_dir, samples, failsafe_unlocks)
             except Exception as exc:
                 print(f"[flydvfs] could not write sampler health: {exc}", flush=True)
             os.unlink(fifo)
