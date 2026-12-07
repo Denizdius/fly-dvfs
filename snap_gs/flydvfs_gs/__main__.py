@@ -42,6 +42,7 @@ from pathlib import Path
 import numpy as np
 import pynvml as N
 from .golden import Search, radius_for
+from .onlineload import factors as online_factors
 
 # ---- constants (written here on purpose; no environment or config indirection) ----
 TICK = 0.025            # controller loop period (s), as h7
@@ -84,6 +85,10 @@ PF_MIN_WAVES = 3        # Q9 detail (ours): the median is taken over >= 3 comple
 #   f135b = f135a + sustained ceiling + stricter adaptive stop (fix 5, Deniz 2026-12-06): an adaptive decode trial also needs
 #          >= ADAPT_MIN_TOK tokens and a steady running count (CV of the running count <= ADAPT_RUN_CV); else the trial runs
 #          to TRIAL_S / whole periods as in f135. 1 s trials whose running count drifted gave load-biased scores (diag_f135).
+#   f135sol / f135bol = f135s / f135b + f3ol's online load correction (onlineload.py, copied unchanged from snap_gs_ol, Deniz
+#          2026-12-07): after each decode trial, fit log J/token and log s/token on clock, log running and mean context over this
+#          search's trials, move every trial to the first trial's load and rescore them before the search compares. Same fit and
+#          constants as f3ol, so the arms compare like for like. The start clock is PR 5's decode-only rule (as f135s/f135b).
 #   off   = measurement only (des02 o2000 rerun, 2026-12-06): hook, energy and generation window as every variant, but the clock
 #          is never locked (both phases held at 100 %) and the short-run memory is not written. The uncapped arm of a rerun.
 #   selected by --variant or by the environment variable GS_VARIANT (CLI wins); "" / v3 = v3 behaviour unchanged
@@ -100,7 +105,7 @@ ADAPT_MIN_STEPS = 30        # f135a: at least 30 decode steps per trial
 ADAPT_SE = 0.01             # f135a: close when the standard error of the mean step time is <= 1 % of the mean
 ADAPT_MIN_TOK = 5000        # f135b: an adaptive decode trial needs >= 5000 tokens
 ADAPT_RUN_CV = 0.02         # f135b: and a running count whose coefficient of variation inside the trial is <= 2 %
-VARIANTS = ("v3", "f1", "f2", "f3", "f12", "f13", "f135", "f13all", "f135a", "f135s", "f135b", "off")
+VARIANTS = ("v3", "f1", "f2", "f3", "f12", "f13", "f135", "f13all", "f135a", "f135s", "f135b", "f135sol", "f135bol", "off")
 FMT = struct.Struct("<dQIIIQII")
 HOOK_DIR = str(Path(__file__).resolve().parent / "hook")
 
@@ -385,14 +390,15 @@ def main(argv=None):
         variant = "v3"
     if variant not in VARIANTS:
         print(f"[gs] unknown variant {variant!r}; allowed: {VARIANTS}", file=sys.stderr); return 2
-    FIX1 = variant in ("f1", "f12", "f13", "f135", "f13all", "f135a", "f135s", "f135b")
+    FIX1 = variant in ("f1", "f12", "f13", "f135", "f13all", "f135a", "f135s", "f135b", "f135sol", "f135bol")
     FIX2 = variant in ("f2", "f12")
-    FIX3 = variant in ("f3", "f13", "f135", "f13all", "f135a", "f135s", "f135b")
-    UP_PROBE = variant in ("f135", "f13all", "f135a", "f135s", "f135b")      # code review #5: upward probe
-    REVIEW67 = variant in ("f135", "f13all", "f135a", "f135s", "f135b")      # code review #6 (period grid) and #7 (settle check per step)
-    ADAPT = variant in ("f135a", "f135b")         # adaptive decode trial length
-    CEIL_SUST = variant in ("f135s", "f135b")     # fix 4: no gears at or above the sustained clock except 100 %
-    ADAPT_STRICT = variant == "f135b"             # fix 5: adaptive stop also needs enough tokens and a steady running count
+    FIX3 = variant in ("f3", "f13", "f135", "f13all", "f135a", "f135s", "f135b", "f135sol", "f135bol")
+    UP_PROBE = variant in ("f135", "f13all", "f135a", "f135s", "f135b", "f135sol", "f135bol")      # code review #5: upward probe
+    REVIEW67 = variant in ("f135", "f13all", "f135a", "f135s", "f135b", "f135sol", "f135bol")      # code review #6 (period grid) and #7 (settle check per step)
+    ADAPT = variant in ("f135a", "f135b", "f135bol")         # adaptive decode trial length
+    CEIL_SUST = variant in ("f135s", "f135b", "f135sol", "f135bol")     # fix 4: no gears at or above the sustained clock except 100 %
+    ADAPT_STRICT = variant in ("f135b", "f135bol")            # fix 5: adaptive stop also needs enough tokens and a steady running count
+    OL = variant in ("f135sol", "f135bol")      # f3ol's online load correction on decode trials (onlineload.py)
     NOISE = variant == "f13all"                   # code review #3: noise floor
     DRIFT_FIX = variant == "f13all"               # code review #4: drift monitor window + load gate
     cmd = a.command[1:] if a.command[:1] == ["--"] else list(a.command)   # only the leading separator (review #14)
@@ -549,7 +555,7 @@ def main(argv=None):
                    radius_gears=RADIUS, gears_mhz=gears, gears_pct=[pct(i) for i in range(len(gears))],
                    power_limit_w=N.nvmlDeviceGetEnforcedPowerLimit(gpu.h) / 1000, command=cmd, shape=a.shape,
                    memory_file=str(a.memory) if a.memory else None, memory_entry=prev, reuse=reuse,
-                   code=code_provenance())
+                   code=code_provenance(), online_load_corr=OL)
     tg0 = time.monotonic()
     waves = []
     try:
@@ -627,11 +633,23 @@ def main(argv=None):
                 score, e_fit, t_fit = js * ss, js, ss
             else:
                 score, e_fit, t_fit = jpt * spt, jpt, spt
+            if OL and not C.is_pf:               # f3ol (copied from snap_gs_ol close_trial): refit on all trials of this search, update the earlier scores, then report this one
+                hist = C.search_info.setdefault("ol_trials", [])
+                hist.append([g, jpt, spt, tr["rsum"] / max(tr["n"], 1), tr.get("csum", 0.0) / max(tr["n"], 1)])
+                F = online_factors(hist, RADIUS)
+                for h, (fe, ft) in zip(hist[:-1], F):
+                    if h[0] != g:
+                        C.search.ET[h[0]] = (h[1] * fe, h[2] * ft); C.search.R[h[0]] = h[1] * fe * h[2] * ft
+                fe, ft = F[-1]
+                e_fit, t_fit = jpt * fe, spt * ft
+                score = e_fit * t_fit
+                C.search_info["ol_factors"] = [list(f) for f in F]
+                row.update(ctx_mean=round(hist[-1][4], 1), ol_fe=fe, ol_ft=ft, edp_per_tok_ol=score)
             C.trials.append(row)
             if g == TOP:
                 C.reward_default = score
             unit = "step" if (FIX2 and tr["n"] > 0) else "token"
-            dlog(C.name, "trial", g, f"EDP/{unit} {score:.6g} (J/tok {row['j_per_tok']:.5g}, s/tok {row['s_per_tok']:.5g}, {tr['tok']} tok, {tr['n']} steps, run {row['running_mean']} [{tr['rmin']}..{tr['rmax']}], window {tr['dt']:.2f} s {tr['win']})")
+            dlog(C.name, "trial", g, f"EDP/{unit} {score:.6g} (J/tok {row['j_per_tok']:.5g}, s/tok {row['s_per_tok']:.5g}, {tr['tok']} tok, {tr['n']} steps, run {row['running_mean']} [{tr['rmin']}..{tr['rmax']}], window {tr['dt']:.2f} s {tr['win']})" + (f" raw {row['edp_per_tok']:.6g} ctx {row['ctx_mean']:.0f}" if "ctx_mean" in row else ""))
             C.search.report(g, score, e_fit, t_fit)
             if C.search.done:
                 finish_search(C, t_end)
@@ -728,6 +746,7 @@ def main(argv=None):
                         C.mon = dict(dt=0.0, tok=0, E=0.0, n=0, rsum=0.0)
                     acc = C.mon
                 acc["dt"] += dt; acc["tok"] += tok; acc["E"] += e1 - e0; acc["n"] += 1; acc["rsum"] += nr
+                acc["csum"] = acc.get("csum", 0.0) + ctx      # context load for the f3ol fit (logged only for the other variants)
                 if C.mode == "search":
                     acc["rmin"] = nr if acc["rmin"] is None else min(acc["rmin"], nr)
                     acc["rmax"] = nr if acc["rmax"] is None else max(acc["rmax"], nr)

@@ -156,7 +156,7 @@ run_one() {  # dataset batch out_tokens name
 # one uncapped LongBench dummy per rep (data set load, warm-up), in its own folder so it cannot seed an arm's memory
 VARIANT=off; MODEL=2B; ROOT=$BASE_ROOT/warmup; mkdir -p "$ROOT"; run_one longbench 64 500 dummy_longbench_b64; ROOT=$BASE_ROOT
 for VARIANT in ${VARIANTS:-v3}; do
-case "$VARIANT" in v3|f1|f2|f3|f12|f13|f135|f13all|f135a|f135s|f135b|f3ol|off) ;; *) echo "bad variant $VARIANT" | tee -a "$STATUS"; continue ;; esac
+case "$VARIANT" in v3|f1|f2|f3|f12|f13|f135|f13all|f135a|f135s|f135b|f135sol|f135bol|f3ol|off) ;; *) echo "bad variant $VARIANT" | tee -a "$STATUS"; continue ;; esac
 if [ -n "$VARIANTS" ]; then ROOT=$BASE_ROOT/$VARIANT; mkdir -p "$ROOT"; fi
 export GS_VARIANT=$VARIANT
 echo "VARIANT $VARIANT start root=$ROOT $(date -Is)" | tee -a "$STATUS"
