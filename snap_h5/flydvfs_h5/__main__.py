@@ -208,6 +208,28 @@ class Gpu:
 GRID = [round(0.50 + 0.025 * i, 4) for i in range(21)]   # 0.50..1.00 (floor 0.50, Deniz 24 Nov)
 
 
+def decode_clock_samples(rows, steps, t_from, pf_guard=0.5):
+    """Sustained clock (audit 2026-12-07, same rule as flydvfs_gs.decode_clock_samples): SM clocks of NVML samples taken while the
+    GPU ran decode only. Prefill runs at a lower clock under the power limit (apl10 2B LongBench ~1,020 vs 1,785 MHz), so the old
+    median over the first 1.5 s of a prefill-heavy shape was the prefill clock and every h5 level was scaled to it. A sample counts
+    when util >= 60 %, a step with more than one running request (not the 1-request warm-up) arrived in the 0.2 s before it, and
+    no prefill step was logged in the pf_guard seconds before it (vLLM keeps two steps in flight)."""
+    st_t = [x[0] for x in steps]
+    pf_t = [x[0] for x in steps if x[2] > 0 and (x[2] - x[3]) / x[2] > P["ratio_thr"]]
+    multi_t = [x[0] for x in steps if x[7] > 1]
+    out = []
+    for r in rows:
+        ts = r[0]
+        if ts < t_from or r[3] < 60:
+            continue
+        if bisect.bisect_right(multi_t, ts) - bisect.bisect_left(multi_t, ts - 0.2) == 0:
+            continue
+        if bisect.bisect_right(pf_t, ts) - bisect.bisect_left(pf_t, ts - pf_guard) > 0:
+            continue
+        out.append(r[2])
+    return out
+
+
 def fstar(pts, slow, floor):
     """pts: list of (f, rt, rp, w). Anchored fits t=1+b(1/f-1), P=1-k(1-f^3) with the prior as one pseudo-pair at 0.85."""
     x = [1 / 0.85 - 1]; y = [P["prior_b"] * x[0]]; w = [P["prior_w"]]
@@ -382,18 +404,26 @@ def main(argv=None):
         tg0 = time.monotonic()
         summary["first_step_after_launch_s"] = round(tg0 - t0, 2)
         dlog("ctl", "first_step", "hook active; capping may start")
-        # sustained clock at 100% (busy samples), then the prior
+        # sustained clock at 100% from decode samples only (audit 2026-12-07), then the prior; all-busy median = fallback after 30 s
+        src = "sm_max (no busy samples)"; busy = []
         while proc.poll() is None and not stop["sig"]:
             time.sleep(0.1)
             with gpu.lock:
-                busy = [r[2] for r in gpu.rows if r[0] >= tg0 and r[3] >= 60]
-            if time.monotonic() - tg0 >= P["measure_s"] and len(busy) >= 10:
-                S["sustained"] = int(st.median(busy)); break
+                rows = list(gpu.rows)
+            with hook.lock:
+                steps_now = list(hook.steps)
+            busy = [r[2] for r in rows if r[0] >= tg0 and r[3] >= 60]
+            dec_s = decode_clock_samples(rows, steps_now, tg0)
+            if time.monotonic() - tg0 >= P["measure_s"] and len(dec_s) >= 10:
+                S["sustained"] = int(st.median(dec_s)); src = f"decode samples ({len(dec_s)})"; break
             if time.monotonic() - tg0 > 30:
                 break
+        if not S["sustained"] and len(busy) >= 10:
+            S["sustained"] = int(st.median(busy)); src = f"all busy samples ({len(busy)}), fallback: < 10 decode samples in 30 s"
         S["sustained"] = S["sustained"] or gpu.sm_max
-        summary["sustained_mhz"] = S["sustained"]
-        dlog("ctl", "sustained", f"sustained {S['sustained']} MHz sm_max {gpu.sm_max}")
+        summary.update(sustained_mhz=S["sustained"], sustained_source=src, sustained_wait_s=round(time.monotonic() - tg0, 2),
+                       busy_median_mhz=int(st.median(busy)) if busy else None)
+        dlog("ctl", "sustained", f"sustained {S['sustained']} MHz sm_max {gpu.sm_max} from {src}")
         apply(P["prior"], "prior")
         idx = 0                      # next step to process (needs the following step for dt)
         wave_on = False; wave_t0 = 0.0; last_pf_t = -1e9

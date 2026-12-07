@@ -90,6 +90,8 @@ PF_MIN_WAVES = 3        # Q9 detail (ours): the median is taken over >= 3 comple
 START_PRIOR = 0.90          # fix 3: fraction of the sustained clock (h5 prior, h5 __main__.py P["prior"])
 SUSTAINED_MEASURE_S = 1.5   # fix 3: sustained clock measured for 1.5 s after the first hook step (h5 measure_s)
 SUSTAINED_UTIL = 60         # fix 3: busy samples = GPU util >= 60 % (h5)
+SUSTAINED_WAIT_S = 30.0     # fix 3: longest wait for decode samples; then the old all-busy median (fallback, logged)
+PF_GUARD_S = 0.5            # start clock (audit 2026-12-07): a sample is not decode if a prefill step was logged in the 0.5 s before it
 NOISE_TIE = 0.03            # f13all (#3): tie band, about the 5 s trial noise seen on des02/apl21 (fixed, ours)
 DRIFT_KEEP = 6              # f13all (#4): drift min/max over the last 6 monitor windows (30 s)
 DRIFT_LOAD_MIN = 0.5        # f13all (#4): skip windows whose running count fell below half of the first hold window
@@ -139,6 +141,29 @@ def detect_period(t_axis, x, relative_grid=False):
         T = min(np.arange(best * 0.9, best * 1.1 + 1e-9, 0.1), key=err)
     T = min(max(float(T), PERIOD_MIN_S), PERIOD_MAX_S)   # the +-10 % refinement stays inside [PERIOD_MIN_S, PERIOD_MAX_S] (Deniz t440u, fix 6)
     return T, err(T)
+
+
+def decode_clock_samples(rows, steps, t_from):
+    """Start clock (audit 2026-12-07, same idea as the f3ol decode-start fix): SM clocks of NVML samples taken while the GPU ran
+    decode only. Prefill runs at a lower clock under the power limit (apl10 2B LongBench: ~1,020 vs 1,785 MHz), so a median over
+    the first seconds of a prefill-heavy shape gave the prefill clock. A sample at ts counts when util >= SUSTAINED_UTIL, a step
+    with more than one running request (not the benchmark's 1-request warm-up) arrived in the 0.2 s before ts, and no prefill step
+    was logged in the PF_GUARD_S before ts (vLLM keeps two steps in flight, so a prefill's GPU time spills into the next step).
+    rows: (t, power, sm_mhz, util, energy); steps: hook tuples (t, seq, tot, dec, nreq, ctx, nw, nr)."""
+    st_t = [x[0] for x in steps]
+    pf_t = [x[0] for x in steps if x[2] > 0 and (x[2] - x[3]) / x[2] > RATIO_THR]
+    multi_t = [x[0] for x in steps if x[7] > 1]
+    out = []
+    for r in rows:
+        ts = r[0]
+        if ts < t_from or r[3] < SUSTAINED_UTIL:
+            continue
+        if bisect.bisect_right(multi_t, ts) - bisect.bisect_left(multi_t, ts - 0.2) == 0:
+            continue
+        if bisect.bisect_right(pf_t, ts) - bisect.bisect_left(pf_t, ts - PF_GUARD_S) > 0:
+            continue
+        out.append(r[2])
+    return out
 
 
 def run_cv(acc):
@@ -492,10 +517,12 @@ def main(argv=None):
         for C in (Dc, Fp):
             C.held = TOP; C.mode = "reuse"
     elif reuse:
+        # The stored cap stays in MHz until the gear grid is final: f135s/f135b cut the grid at the sustained clock after the
+        # first hook step, so a gear index taken here could point past the new top (IndexError, audit 2026-12-07).
         for C, key in ((Dc, "decode_mhz"), (Fp, "prefill_mhz")):
             m = prev.get(key) or prev.get("decode_mhz")
             if m:
-                C.held = nearest_gear(m); C.mode = "reuse"
+                C.reuse_mhz = m; C.mode = "reuse"
 
     stop = {"sig": False}
 
@@ -535,16 +562,25 @@ def main(argv=None):
         START = TOP
         if FIX3:
             # fix 3 (h5 start): sustained clock at 100 % from busy samples for 1.5 s after the first step, then start at 0.90 x sustained
-            sustained = None
+            # Audit 2026-12-07: only decode samples count (decode_clock_samples); the old all-busy median is the fallback.
+            sustained = None; src = "sm_max (no busy samples)"; busy = []
             while proc.poll() is None and not stop["sig"]:
                 time.sleep(0.1)
                 with gpu.lock:
-                    busy = [r[2] for r in gpu.rows if r[0] >= tg0 and r[3] >= SUSTAINED_UTIL]
-                if time.monotonic() - tg0 >= SUSTAINED_MEASURE_S and len(busy) >= 10:
-                    sustained = int(st.median(busy)); break
-                if time.monotonic() - tg0 > 30:
+                    rows = list(gpu.rows)
+                with hook.lock:
+                    steps_now = list(hook.steps)
+                busy = [r[2] for r in rows if r[0] >= tg0 and r[3] >= SUSTAINED_UTIL]
+                dec_s = decode_clock_samples(rows, steps_now, tg0)
+                if time.monotonic() - tg0 >= SUSTAINED_MEASURE_S and len(dec_s) >= 10:
+                    sustained = int(st.median(dec_s)); src = f"decode samples ({len(dec_s)})"; break
+                if time.monotonic() - tg0 > SUSTAINED_WAIT_S:
                     break
+            if sustained is None and len(busy) >= 10:
+                sustained = int(st.median(busy)); src = f"all busy samples ({len(busy)}), fallback: < 10 decode samples in {SUSTAINED_WAIT_S:.0f} s"
             sustained = sustained or gpu.sm_max
+            summary.update(sustained_source=src, sustained_wait_s=round(time.monotonic() - tg0, 2),
+                           busy_median_mhz=int(st.median(busy)) if busy else None)
             if CEIL_SUST and sustained < REF:
                 # fix 4: gears at or above the sustained clock lock nothing the card does not already do; drop them (100 % stays)
                 old_n = len(gears)
@@ -557,7 +593,15 @@ def main(argv=None):
                      f"{gears[-2] if len(gears) > 1 else None} MHz")
             START = nearest_gear(START_PRIOR * sustained)
             summary.update(sustained_mhz=sustained, start_target_mhz=round(START_PRIOR * sustained, 1), start_gear=START, start_pct=pct(START))
-            dlog("ctl", "sustained", START, f"fix 3: sustained {sustained} MHz, start gear {pct(START)} % ({mhz(START)} MHz) = nearest to {START_PRIOR} x sustained")
+            dlog("ctl", "sustained", START, f"fix 3: sustained {sustained} MHz, start gear {pct(START)} % ({mhz(START)} MHz) = nearest to {START_PRIOR} x sustained; from {src}")
+        for C in (Dc, Fp):              # stored caps -> gears on the final grid (after the f135s/f135b ceiling)
+            m = getattr(C, "reuse_mhz", None)
+            if m is not None:
+                # a stored lock at or above the clock the card now holds under load locks nothing: hold 100 % (unlocked)
+                C.held = TOP if (CEIL_SUST and FIX3 and m >= sustained) or m >= REF else nearest_gear(m)
+                dlog(C.name, "reuse", C.held, f"stored {m} MHz -> {pct(C.held)} % ({'unlocked' if C.held == TOP else str(mhz(C.held)) + ' MHz'})")
+            if OFF:
+                C.held = TOP
         S["last_switch"] = tg0          # G2/G7: the first 0.3 s after the first step are not measured
         S["first_step_t"] = tg0
         idx = 0

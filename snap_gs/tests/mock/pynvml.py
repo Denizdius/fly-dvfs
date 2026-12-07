@@ -8,8 +8,12 @@ _E = [0.0]; _t = [time.monotonic()]
 def _lock():
     try: return json.load(open(ST)).get("lock")
     except Exception: return None
+def _pf():   # set only by fake_app_pfstart.py: prefill at the power limit runs at 1800 MHz (apl10-like)
+    try: return json.load(open(ST)).get("pf", False)
+    except Exception: return False
 def _f():
-    l = _lock(); return min(2865, l) if l else 2865
+    l = _lock(); nat = 1800 if _pf() else 2865
+    return min(nat, l) if l else nat
 def _busy():
     try: return json.load(open(ST)).get("busy", False)
     except Exception: return False
