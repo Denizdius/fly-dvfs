@@ -110,7 +110,7 @@ if [ "$MODE" = o2000 ]; then   # warm-up: compile cache and KV cache size settle
   ROOT=$BASE_ROOT
 fi
 for VARIANT in ${VARIANTS:-v3}; do
-case "$VARIANT" in v3|f1|f2|f3|f12|f13|f135|f13all|f135a|f135s|f135b|off) ;; *) echo "bad variant $VARIANT" | tee -a "$STATUS"; continue ;; esac
+case "$VARIANT" in v3|f1|f2|f3|f12|f13|f135|f13all|f135a|f135s|f135b|f135sol|f135bol|off) ;; *) echo "bad variant $VARIANT" | tee -a "$STATUS"; continue ;; esac
 if [ -n "$VARIANTS" ]; then ROOT=$BASE_ROOT/$VARIANT; mkdir -p "$ROOT"; fi
 export GS_VARIANT=$VARIANT
 echo "VARIANT $VARIANT start root=$ROOT $(date -Is)" | tee -a "$STATUS"

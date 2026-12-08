@@ -91,9 +91,29 @@ if _SOCK:
             print(f"[flydvfs-hook] patched {_TARGET}.Scheduler.schedule pid {os.getpid()} -> {_SOCK}",
                   file=sys.stderr, flush=True)
 
+        # snap_gs_lc only: GS_KV_CACHE_BYTES pins the KV cache (vLLM kv_cache_memory_bytes), so every run of a shape gets the same size
+        _KV_TARGET = "vllm.entrypoints.llm"
+        _KV_BYTES = int(os.environ.get("GS_KV_CACHE_BYTES") or 0)
+
+        def _patch_kv(mod):
+            cls = mod.LLM
+            if getattr(cls, "_flydvfs_kv", False):
+                return
+            orig = cls.__init__
+
+            def __init__(self, *args, **kwargs):
+                kwargs["kv_cache_memory_bytes"] = _KV_BYTES
+                print(f"[flydvfs-hook] kv_cache_memory_bytes={_KV_BYTES}", file=sys.stderr, flush=True)
+                orig(self, *args, **kwargs)
+
+            __init__.__wrapped__ = orig
+            cls.__init__ = __init__
+            cls._flydvfs_kv = True
+
         class _Loader(importlib.abc.Loader):
-            def __init__(self, inner):
+            def __init__(self, inner, patch=None):
                 self._inner = inner
+                self._patch = patch or _patch
 
             def create_module(self, spec):
                 return self._inner.create_module(spec)
@@ -101,18 +121,18 @@ if _SOCK:
             def exec_module(self, module):
                 self._inner.exec_module(module)
                 try:
-                    _patch(module)
+                    self._patch(module)
                 except Exception as exc:
                     print(f"[flydvfs-hook] patch failed: {exc}", file=sys.stderr, flush=True)
 
         class _Finder(importlib.abc.MetaPathFinder):
             def find_spec(self, name, path, target=None):
-                if name != _TARGET:
+                if name != _TARGET and not (_KV_BYTES and name == _KV_TARGET):
                     return None
                 spec = importlib.machinery.PathFinder.find_spec(name, path)
                 if spec is None or spec.loader is None:
                     return spec
-                spec.loader = _Loader(spec.loader)
+                spec.loader = _Loader(spec.loader, _patch_kv if name == _KV_TARGET else _patch)
                 return spec
 
         sys.meta_path.insert(0, _Finder())
