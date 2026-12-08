@@ -24,19 +24,21 @@ fi
 docker image inspect "$IMG" >/dev/null 2>&1 || { echo "image $IMG missing (not building one)"; exit 4; }
 docker rm "$NAME" >/dev/null 2>&1
 # MIDRUN_EDIT_GUARD: run a per-run read-only copy of the campaign script (see scripts/grokbot/snapshot_campaign.sh)
-source "$HOME/fly-dvfs-grokbot/scripts/grokbot/snapshot_campaign.sh"
+# Code root = the checkout this launcher lives in (scripts/gs/ -> repo root), so another checkout launches its own code.
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "$REPO/scripts/grokbot/snapshot_campaign.sh"
 CAM=$(snapshot_campaign scripts/gs/campaign_gs_ol.sh "$NAME") || { echo "snapshot failed, not launching"; exit 5; }
 # The controller package is frozen too: a per-run read-only copy of snap_gs next to the campaign snapshot, so edits to
 # snap_gs during a campaign cannot change the code that later arms import (review #1). Repo commit + dirty flag go to the run.
 # GS_PKG (default snap_gs_ol): controller package to freeze. f135sol / f135bol live in snap_gs (GS_PKG=snap_gs), f3ol in snap_gs_ol.
 GS_PKG="${GS_PKG:-snap_gs_ol}"; case "$GS_PKG" in snap_gs|snap_gs_ol) ;; *) echo "bad GS_PKG $GS_PKG"; exit 2 ;; esac
 CODE_REL="campaign_snapshots/$NAME/$(basename "$CAM" .sh)_$GS_PKG"
-( cd "$HOME/fly-dvfs-grokbot" && cp -r "$GS_PKG" "$CODE_REL" && find "$CODE_REL" -name __pycache__ -prune -exec rm -rf {} + && chmod -R a-w "$CODE_REL" ) \
+( cd "$REPO" && cp -r "$GS_PKG" "$CODE_REL" && find "$CODE_REL" -name __pycache__ -prune -exec rm -rf {} + && chmod -R a-w "$CODE_REL" ) \
   || { echo "controller snapshot failed, not launching"; exit 5; }
-REPO_COMMIT=$(cd "$HOME/fly-dvfs-grokbot" && git rev-parse HEAD 2>/dev/null)
-[ -n "$(cd "$HOME/fly-dvfs-grokbot" && git status --porcelain --untracked-files=no -- "$GS_PKG" scripts/gs/campaign_gs_ol.sh scripts/gs/launch_gs_ol.sh 2>/dev/null)" ] && REPO_COMMIT="$REPO_COMMIT+dirty"
+REPO_COMMIT=$(cd "$REPO" && git rev-parse HEAD 2>/dev/null)
+[ -n "$(cd "$REPO" && git status --porcelain --untracked-files=no -- "$GS_PKG" scripts/gs/campaign_gs_ol.sh scripts/gs/launch_gs_ol.sh 2>/dev/null)" ] && REPO_COMMIT="$REPO_COMMIT+dirty"
 docker run -d --name "$NAME" --gpus all --privileged --ipc=host -e HOST_UID=$(id -u):$(id -g) "${XENV[@]}" \
-  -e GS_LOG_VERSION=${GS_LOG_VERSION:-v2} -e GS_VARIANTS="${GS_VARIANTS:-}" -e GS_SHAPES="${GS_SHAPES:-}" -e DATASETS="${DATASETS:-alpaca longbench ruler}" -e GS_CODE_DIR="/code/$CODE_REL" -e GS_REPO_COMMIT="$REPO_COMMIT" -v my_volume:/data -v $HOME/fly-dvfs-grokbot:/code "$IMG" \
+  -e GS_LOG_VERSION=${GS_LOG_VERSION:-v2} -e GS_VARIANTS="${GS_VARIANTS:-}" -e GS_SHAPES="${GS_SHAPES:-}" -e DATASETS="${DATASETS:-alpaca longbench ruler}" -e GS_CODE_DIR="/code/$CODE_REL" -e GS_REPO_COMMIT="$REPO_COMMIT" -v my_volume:/data -v $REPO:/code "$IMG" \
   bash -lc "bash $CAM $SERVER $MODE \"$MODELS\"; rc=\$?; $TAILCMD; exit \$rc"
 echo "campaign snapshot: $CAM"
 echo "controller snapshot: /code/$CODE_REL (repo $REPO_COMMIT)"
