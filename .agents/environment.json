@@ -1,0 +1,3 @@
+{
+  "install": "python3 -m pip install --quiet numpy matplotlib scipy pandas pyyaml pytest"
+}
